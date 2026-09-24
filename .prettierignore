@@ -1,0 +1,9 @@
+node_modules
+dist
+.tools
+test-results
+playwright-report
+package-lock.json
+examples
+CYDD_Pendik_*.md
+firestore.rules

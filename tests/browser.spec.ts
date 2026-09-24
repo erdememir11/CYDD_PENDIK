@@ -1,0 +1,152 @@
+import { test, expect, type Page } from '@playwright/test';
+async function navigate(page: Page, name: string) {
+  if (await page.getByRole('button', { name: 'Menüyü aç', exact: true }).isVisible())
+    await page.getByRole('button', { name: 'Menüyü aç', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Ana menü', exact: true })
+    .getByRole('button', { name, exact: true })
+    .click();
+}
+async function demoRole(page: Page, id: string) {
+  await page.getByLabel('Demo rolü').selectOption(id);
+  await expect(page.getByRole('heading', { name: 'Merhaba,' })).toBeVisible();
+}
+async function openSample(page: Page) {
+  await navigate(page, 'Etkinlik takvimi');
+  await page.getByRole('button', { name: 'Yeni döneme merhaba', exact: true }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Yeni döneme merhaba', exact: true }),
+  ).toBeVisible();
+}
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Örnek uygulamayı aç' }).click();
+  await expect(page.getByRole('heading', { name: 'Merhaba, Deniz.' })).toBeVisible();
+});
+
+test('tam iş akışı: öneri, yürütücü, görev, yoklama, bütçe, rapor ve kapanış', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('dialog', (d) => d.accept());
+  await page.getByRole('button', { name: 'Etkinlik öner', exact: true }).click();
+  await page.getByLabel('Etkinlik adı', { exact: true }).fill('Dayanışma atölyesi');
+  await page.getByLabel('Etkinliğin amacı').fill('Birlikte üretmek');
+  await page.getByLabel('Önerilen tarih').fill('2026-09-29');
+  await page.getByLabel('Beklenen katılım', { exact: true }).fill('3');
+  await page.getByLabel('Önerilen yer').fill('Şube');
+  await page.getByRole('button', { name: 'Öneriyi kaydet' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Dayanışma atölyesi', exact: true }),
+  ).toBeVisible();
+  await page.getByLabel('Tek etkinlik yürütücüsü').selectOption('demo-assistant');
+  await page.getByRole('button', { name: 'Yürütücüyü kaydet' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Yürütücü atandı' })).toBeVisible();
+  await page.getByLabel('Sorumlu', { exact: true }).selectOption('demo-reserve');
+  await page.getByLabel('Yapılacak iş', { exact: true }).fill('Atölye materyallerini hazırla');
+  await page.getByRole('button', { name: 'Görev ata', exact: true }).click();
+  await expect(page.getByText('Görev atandı.', { exact: true })).toBeVisible();
+  await demoRole(page, 'demo-reserve');
+  await navigate(page, 'Görevlerim');
+  const task = page.locator('.task-row').filter({ hasText: 'Atölye materyallerini hazırla' });
+  await task.getByLabel('Tamamlama açıklaması').fill('Malzemeleri hazırlayıp şubeye bıraktım.');
+  await task.getByRole('button', { name: 'Tamamladım' }).click();
+  await expect(task.getByText('Malzemeleri hazırlayıp şubeye bıraktım.')).toBeVisible();
+  await demoRole(page, 'demo-assistant');
+  await navigate(page, 'Etkinlik takvimi');
+  await page.getByRole('button', { name: 'Dayanışma atölyesi', exact: true }).click();
+  await page.getByRole('button', { name: 'Planı düzenle' }).click();
+  await page.getByLabel('Yapılacak işler', { exact: true }).fill('Tanışma ve ortak üretim');
+  await page.getByLabel('Durum', { exact: true }).selectOption('planned');
+  await page.getByLabel('Gerçekleşen işler').fill('Üç bursiyerle atölye tamamlandı.');
+  await page.getByRole('button', { name: 'Planı kaydet' }).click();
+  await expect(page.getByText('Etkinlik planı kaydedildi.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Etkinliği kapat', exact: true })).toBeDisabled();
+  await page.getByRole('button', { name: 'Katılım', exact: true }).click();
+  for (const person of ['Bir', 'İki', 'Üç']) {
+    await page
+      .getByRole('group', { name: `Örnek Bursiyer ${person} katılımı`, exact: true })
+      .getByRole('button', { name: 'Katıldı', exact: true })
+      .click();
+    await expect(
+      page
+        .getByRole('group', { name: `Örnek Bursiyer ${person} katılımı`, exact: true })
+        .getByRole('button', { name: 'Katıldı', exact: true }),
+    ).toHaveAttribute('aria-pressed', 'true');
+  }
+  await demoRole(page, 'demo-treasurer');
+  await navigate(page, 'Etkinlik takvimi');
+  await page.getByRole('button', { name: 'Dayanışma atölyesi', exact: true }).click();
+  await page.getByRole('button', { name: 'Bütçe', exact: true }).click();
+  await page.getByLabel('Planlanan bütçe (₺)').fill('500');
+  await page.getByLabel('Gerçekleşen bütçe (₺)').fill('350');
+  await page.getByRole('button', { name: 'Bütçeyi kaydet' }).click();
+  await expect(page.getByText('Bütçe kaydedildi.', { exact: true })).toBeVisible();
+  await demoRole(page, 'demo-secretary');
+  await navigate(page, 'Etkinlik takvimi');
+  await page.getByRole('button', { name: 'Dayanışma atölyesi', exact: true }).click();
+  await page.getByRole('button', { name: 'Etkinlik raporu', exact: true }).click();
+  await page.getByLabel('Sonuçlar ve kazanımlar').fill('Üç katılımcı birlikte üretti.');
+  await page.getByLabel('Değerlendirme ve sonraki adımlar').fill('Gelecek ay tekrar edilecek.');
+  await page.getByRole('button', { name: 'Raporu kaydet' }).click();
+  await expect(page.locator('#print-report')).toContainText('Üç katılımcı birlikte üretti.');
+  await page.emulateMedia({ media: 'print' });
+  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('#print-report')).toBeVisible();
+  await page.emulateMedia({ media: 'screen' });
+  await demoRole(page, 'demo-assistant');
+  await navigate(page, 'Etkinlik takvimi');
+  await page.getByRole('button', { name: 'Dayanışma atölyesi', exact: true }).click();
+  await page.getByRole('button', { name: 'Etkinliği kapat', exact: true }).click();
+  await expect(page.getByText('Etkinlik kapatıldı.', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Planı düzenle' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('CSV önizleme, yükleme, katılım geçmişi ve yedek geri yükleme', async ({ page }) => {
+  await navigate(page, 'Bursiyerler');
+  await page
+    .getByLabel('Bursiyer listesi dosyası')
+    .setInputFiles({
+      name: 'liste.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'Numara,Ad Soyad,Telefon\nYENI-01,Örnek Dört,123\nYENI-01,Örnek Dört,123\nYENI-02,Örnek Beş,123',
+      ),
+    });
+  await page.getByLabel('Bursiyer numarası sütunu').selectOption('0');
+  await page.getByLabel('Ad soyad sütunu').selectOption('1');
+  await page.getByRole('button', { name: 'Önizlemeyi hazırla' }).click();
+  await expect(page.getByText('2 yeni kişi · 1 mükerrer atlanacak · 0 hatalı satır')).toBeVisible();
+  await page.getByRole('button', { name: '2 kişiyi yükle' }).click();
+  await expect(page.getByText('Bursiyer listesi yüklendi.', { exact: true })).toBeVisible();
+  await navigate(page, 'Yönetim');
+  const downloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Dönemi JSON olarak indir' }).click();
+  const download = await downloadEvent;
+  const downloadPath = (await download.path())!;
+  await page.getByLabel('Geri yüklenecek JSON yedeği').setInputFiles(downloadPath);
+  await expect(page.getByText('Doğrulama başarılı · Sürüm 1')).toBeVisible();
+  await page.getByLabel('Onay için GERİ YÜKLE yazın').fill('GERİ YÜKLE');
+  await page.getByRole('button', { name: 'Yeni arşive geri yükle' }).click();
+  await expect(
+    page.getByText('Yedek yeni bir arşiv dönemine yüklendi. Dönem seçicisinden açabilirsiniz.', {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(page.getByLabel('Dönem seçin').locator('option')).toHaveCount(3);
+});
+
+test('şube görünümü salt okunur ve mobil yatay taşma yok', async ({ page }) => {
+  await demoRole(page, 'demo-branch');
+  await expect(page.getByRole('button', { name: 'Etkinlik öner', exact: true })).toHaveCount(0);
+  await openSample(page);
+  await expect(page.getByRole('button', { name: 'Katılım', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Planı düzenle' })).toHaveCount(0);
+  await navigate(page, 'Dönem özeti');
+  await expect(page.getByRole('heading', { name: 'Dönem özeti', exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({
+    path: `test-results/summary-${test.info().project.name}.png`,
+    fullPage: true,
+  });
+});

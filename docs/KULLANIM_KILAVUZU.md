@@ -1,0 +1,93 @@
+# Uygulamayı baştan sona kullanma
+
+## 1. Giriş ve ekranı tanıma
+
+Gerçek uygulamada yönetici size hesabınızın e-posta adresini bildirir; şifre göndermez. Giriş ekranına e-postanızı yazıp **Şifremi belirle / sıfırla** seçeneğini kullanın. Firebase'in gönderdiği bağlantıyla şifrenizi belirleyin; ardından e-posta ve şifrenizle giriş yapın. Bursiyerler giriş yapmaz. Hesap var ama rol tanımlanmamışsa uygulama veri göstermez; yöneticinizle görüşün.
+
+Üst sağdaki seçiciden çalışacağınız dönemi seçin. **Genel bakış** etkinlikleri, bekleyen işleri, katılım toplamını ve bütçeyi gösterir. Sol menüden diğer ekranlara geçilir; telefonda sol üstteki menü simgesini kullanın. Üstteki dairesel ok **Verileri yenile** düğmesidir. Başka bir üyenin son değişikliklerini görmek için kullanın. Sürekli canlı dinleyici yoktur.
+
+Örnek ortamda giriş için şifre gerekmez: **Örnek uygulamayı aç** ve ardından **Rolü dene** kullanılır. Sarı **ÖRNEK ORTAM** şeridi görünüyorsa gerçek Firebase verisiyle çalışmıyorsunuz.
+
+## 2. Dönemi hazırlama — yönetici
+
+1. Üstte **Yeni dönem** seçin; adını, başlangıç ve bitiş tarihlerini yazın.
+2. Firebase panelinde her kurul üyesine ayrı e-posta hesabı oluşturun.
+3. **Yönetim → Hesap yetkisi tanımla** bölümüne Firebase UID'sini ve ad soyadını girin; erişimi açın. Yalnız belirlenen ana/yedek yöneticilere uygulama yöneticiliği verin.
+4. **Bu dönemin kurul üyeleri** bölümünde hesabı ve dönem görevini seçip kaydedin. Uygulama yöneticiliği tek başına sayman, yazman veya kolaylaştırıcı yetkisi sağlamaz; yöneticinin kurul görevi varsa onu ayrıca tanımlayın.
+5. **Bursiyerler → Liste yükle** bölümünden mevcut `.csv` veya `.xlsx` dosyasını seçin. XLSX'in ilk çalışma sayfası okunur. En fazla 5 MB ve 10.000 satır yüklenebilir; büyük listeleri dosyalara ayırın.
+6. **Bursiyer numarası sütunu** ve **Ad soyad sütunu** alanlarını eşleştirin. Numara kurumun verdiği benzersiz bursiyer kodu olmalı; T.C. kimlik numarası kullanmayın. Kaynak dosyada baştaki sıfırların kaybolmaması için numaraları metin biçiminde tutun.
+7. **Önizlemeyi hazırla** ile ilk 10 yeni kaydı, toplam yeni kişi sayısını, mükerrerleri ve hataları kontrol edin. Telefon, adres vb. diğer sütunlar saklanmaz; ham dosya yüklenmez.
+8. Hatalı satır varsa dosyayı düzeltip tekrar seçin. Hata yoksa **… kişiyi yükle** düğmesine basın. Numara karşılaştırması büyük/küçük harf farkını yok sayar. Aynı numaralı mevcut kayıt korunur; farklı ad taşısa bile üzerine yazılmaz.
+
+İlk yoklama kaydı dönem listesini sabitler. Bu nedenle **ilk katılımı işaretlemeden önce bütün bursiyer listesini yükleyin**. Kesilen yükleme, yoklama başlamadıysa aynı dosyayla tekrar denenebilir; mevcut numaralar atlanır. Yanlış kişi kaydı fark edilirse yoklamaya başlamayın; düzeltilmiş listeyle yeni dönem hazırlayıp yanlış dönemi arşivleyin. Listeyi sonradan sessizce değiştirme ekranı yoktur.
+
+## 3. Etkinlik önerme — bütün kurul üyeleri
+
+**Genel bakış** veya **Etkinlik takvimi → Etkinlik öner** düğmesini seçin. Ad, amaç, önerilen tarih, beklenen katılım ve varsa yeri yazıp **Öneriyi kaydet** deyin. Tarih seçilen dönemin içinde olmalıdır. Öneri takvimde sarı olarak görünür. Yedek üyeler de önerebilir.
+
+Takvimde ayı oklarla veya ay seçicisiyle değiştirin. Bir etkinliğe tıklamak dosyasını açar. Telefonda takvim altındaki etkinlik kartları da aynı dosyayı açar.
+
+## 4. Yürütücü atama ve planlama
+
+Kolaylaştırıcı etkinliği açıp **Yürütücü atama** bölümünden **bir kişi** seçer ve kaydeder. Yedek üye de seçilebilir. Yürütücü atanmış kişiyi değiştirmek aynı alanı yeniden kaydederek yapılır; etkinlikte iki yürütücü bulunmaz.
+
+Yürütücü veya kolaylaştırıcı **Planı düzenle** ile amacı, tarihi, yeri, yapılacak işleri ve beklenen katılımı tamamlar. **Durum → Planlandı** seçip **Planı kaydet** der. Amaç, yer, iş planı ve yürütücü tamamlanmadan planlanan duruma geçilemez. Bütçeyi sayman ayrı bölümde kaydeder.
+
+## 5. Görev paylaşımı ve çalışma güncellemeleri
+
+Kolaylaştırıcı **Plan ve görevler → Görev paylaşımı** altında sorumlu kişiyi ve yapacağı işi seçip **Görev ata** der. Kişi başına ayrı görev kaydı oluşturulur; örneğin “Davet metnini hazırla”, “İkram malzemelerini temin et”.
+
+Üye kendi **Görevlerim** alanında veya etkinlik dosyasında görevini görür. İşi bitirince açıklama alanına **ne yaptığını** yazar ve **Tamamladım** düğmesine basar. Boş açıklama kabul edilmez; başka biri onun yerine tamamlayamaz. Örneğin “Davet metnini yazdım ve kurulun incelemesine sundum.”
+
+Atanan ve tamamlanan işler, sorumlu ve tamamlama açıklaması tüm kurul üyelerinde görünür. **Çalışma güncellemeleri** alanına etkinlikle ilgili gelişmeleri yazıp paylaşabilirsiniz. Yazar ve zaman kaydedilir; geçmiş güncellemeler üzerine yazılmaz.
+
+## 6. Katılımı işleme
+
+Planlanan etkinlikte **Katılım** sekmesini açın. Kurul üyeleri listede her kişi için yalnız **Katıldı** veya **Katılmadı** düğmesine basabilir. Gri “Henüz işaretlenmedi” ifadesi bir üçüncü katılım değeri değildir; o kişi için henüz kayıt yoktur.
+
+İlk işaretlemede dönem listesinin sabitleneceği hatırlatılır. Listenin tamlığını doğruladıktan sonra ilerleyin. Yanlış seçim etkinlik kapanmadan diğer düğmeye basılarak düzeltilebilir; kişi tekrar sayılmaz. Arama kutusu ad veya numarayla filtreler.
+
+**Bursiyerler → Katılım geçmişi** ile bir bursiyerin dönem içinde hangi etkinliklere katıldığını ve katılmadığını görün. Şube sorumlusuna bursiyer adları veya bireysel yoklama listesi açılmaz.
+
+## 7. Bütçe — sayman
+
+Etkinlikte **Bütçe** sekmesine geçin. **Planlanan bütçe**, **Gerçekleşen bütçe** ve açıklamayı girip **Bütçeyi kaydet** deyin. Tutarlar Türk lirasıdır; negatif olamaz. Örneğin plan 750 ₺, harcama 620 ₺ olabilir. Diğer üyeler bu alanları okuyabilir, değiştiremez. Harcamaları kapanıştan önce tamamlayın.
+
+## 8. Etkinliği kapatma
+
+Etkinlik bittikten sonra görev sahipleri açıklamalarını, sayman gerçekleşen bütçeyi tamamlar. Yürütücü **Planı düzenle → Gerçekleşen işler** alanına yapılanları kaydeder. Bütün bursiyerler için yoklama girilmiş olmalıdır.
+
+Yürütücü veya kolaylaştırıcı **Etkinliği kapat** düğmesine basar ve kapanışı onaylar. Eksik yoklamada düğme açılmaz; sunucuya doğrudan kapanış isteği gönderilse de reddedilir. Kapanan etkinliğin planı, görevleri, katılımı ve bütçesi değişmez. Açık kalan görevler özetlerde açık görünmeye devam eder; bu yüzden görev kayıtlarını kapanıştan önce kontrol edin. Yazman raporu dönem arşivlenene kadar düzenleyebilir.
+
+## 9. Rapor hazırlama — yazman
+
+Etkinliğin **Etkinlik raporu** sekmesinde **Sonuçlar ve kazanımlar** ile **Değerlendirme ve sonraki adımlar** alanlarını doldurun. **Raporu kaydet** sonrası ortak şablon görünür.
+
+Şablon amaç/planı, gerçekleşen işleri, görevleri, katılımı ve bütçeyi kayıtlardan getirir. Kurul görünümünde katılan bursiyerler de listelenir; şube görünümünde yalnız sayılar vardır. Etkinlik açıkken rapor taslak olarak belirtilir.
+
+**Yazdır / PDF** düğmesi tarayıcının yazdırma penceresini açar. Yazıcı yerine **PDF olarak kaydet**, A4 kağıt seçin; tarayıcının otomatik üstbilgi/altbilgisini kapatabilirsiniz. Menü ve düğmeler yazdırılmaz. Oluşan PDF kişisel veri içerebilir; yalnız yetkili kişilerle paylaşın.
+
+## 10. Dönemi değerlendirme ve kapatma
+
+**Dönem özeti** bölümünde yapılan etkinlik sayısı, katılım toplamı, planlanan/gerçekleşen bütçe ve üye bazında üstlenilen/tamamlanan/bekleyen görevler görünür. Ay filtresi boşsa bütün dönem hesaplanır. Katılım toplamı **kişi-etkinlik** sayısıdır: aynı kişi üç etkinliğe katıldıysa üç katkı sayılır; tekil bursiyer sayısı değildir.
+
+Yönetici **Yönetim → Dönemi JSON olarak indir** ile yedek alır, sonra **Dönemi arşivle** der. Arşiv dönemini üyeler okuyabilir fakat hiçbiri etkinlik verilerini değiştiremez. Yeni dönem açılıp yeni kurul rolleri ve yeni bursiyer listesi tanımlanır. Eski dönemin üyeliği yeni dönem yetkisi vermez.
+
+## 11. Yedek alma ve geri yükleme
+
+Yönetici aylık olarak doğru dönemi seçip **Yönetim → Dönemi JSON olarak indir** düğmesine basar. Dışa aktarımda veriler sunucudan yeniden alınır. İşlem sırasında kurulun kayıt değiştirmemesi önerilir; tutarsız sayaç/ilişki algılanırsa dosya oluşturulmaz, işlem yeniden denenir.
+
+Geri yüklemede JSON dosyasını seçin; biçim, sürüm, kimlikler, ilişkiler, sayaçlar ve kapalı etkinliklerin yoklaması doğrulanır. Önizlemedeki kişi/etkinlik/görev sayılarını kontrol edin. **GERİ YÜKLE** yazıp **Yeni arşive geri yükle** deyin.
+
+Mevcut veriler ezilmez. Ayrı bir kimlikle yeni arşiv dönemi oluşur; dönem seçicisinden açabilirsiniz. Eski kullanıcıların erişimi kendiliğinden geri verilmez. Gerekirse yönetici yeni arşive ayrıca dönem erişimi tanımlar. Firebase giriş hesapları ve şifreler JSON yedeğinde bulunmaz.
+
+Aktarım kesilirse “Aktarım tamamlanmadı” dönemi yalnız yöneticiye görünür. Asıl dosyayı yeniden seçip yeni arşive yükleyin. Tamamlanmamış dönemi normal çalışma için kullanmayın; kontrollü temizliği proje yöneticisi yapar.
+
+## Bir işlem çalışmıyorsa
+
+- Yetki hatası: dönemi ve rolü kontrol edin; **Verileri yenile** deyin. Gerekli rolü yönetici tanımlar.
+- Kapanış düğmesi kapalı: etkinlik planlandı mı, gerçekleşen işler yazıldı mı, listedeki bütün kişiler işaretlendi mi kontrol edin.
+- Görev tamamlanmıyor: görev size atanmış olmalı; açıklama boş olmamalı; etkinlik ve dönem açık olmalı.
+- Yükleme kesildi: interneti kontrol edin; yoklama başlamadıysa aynı dosyayı yeniden yükleyin. Kalan kayıtlar eklenir.
+- Son değişiklik görünmüyor: üstteki yenile düğmesini kullanın. İnternet olmadan yazma yapılmaz.
+- Oturum açık bırakılmamalı: sol alttaki çıkış simgesini kullanın. Gerçek veriler tarayıcının kalıcı veritabanına yazılmaz; oturum sekme/oturum kapsamındadır.

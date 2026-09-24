@@ -1,0 +1,419 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  limit,
+  orderBy,
+  startAfter,
+  runTransaction,
+  where,
+  type DocumentData,
+  type QueryConstraint,
+  type QueryDocumentSnapshot,
+} from 'firebase/firestore';
+import { db } from './firebase';
+import {
+  collectionNames,
+  emptyData,
+  now,
+  uid,
+  validateBackup,
+  type Account,
+  type Attendance,
+  type Backup,
+  type CollectionName,
+  type Collections,
+  type PeriodData,
+  type Term,
+} from './domain';
+import { demoAccounts, demoData, demoTerm } from './demo';
+
+type DemoState = { accounts: Account[]; terms: Term[]; data: Record<string, PeriodData> };
+const DEMO_KEY = 'cydd-synthetic-demo-v1';
+export class Store {
+  private cache = new Map<string, PeriodData>();
+  constructor(public demo: boolean) {}
+  clearCache() {
+    this.cache.clear();
+  }
+  private cacheRow<K extends CollectionName>(termId: string, key: K, row: Collections[K]) {
+    for (const scope of ['full', 'branch']) {
+      const data = this.cache.get(`${termId}:${scope}`);
+      if (data && (scope === 'full' || !['scholars', 'attendance', 'updates'].includes(key)))
+        (data[key] as Collections[K][]) = [
+          ...data[key].filter((item) => item.id !== row.id),
+          row,
+        ] as Collections[K][];
+    }
+  }
+  private local(): DemoState {
+    const raw = localStorage.getItem(DEMO_KEY);
+    return raw
+      ? JSON.parse(raw)
+      : { accounts: demoAccounts(), terms: [demoTerm], data: { [demoTerm.id]: demoData() } };
+  }
+  private save(s: DemoState) {
+    localStorage.setItem(DEMO_KEY, JSON.stringify(s));
+  }
+  resetDemo() {
+    localStorage.removeItem(DEMO_KEY);
+  }
+  private ref(path: string) {
+    if (!db) throw new Error('Firebase yapılandırılmamış.');
+    return doc(db, path);
+  }
+  async get<T>(path: string): Promise<T | null> {
+    const snap = await getDoc(this.ref(path));
+    return snap.exists() ? ({ ...snap.data(), id: snap.id } as T) : null;
+  }
+  private async pageAll<T>(path: string, filters: QueryConstraint[] = []): Promise<T[]> {
+    if (!db) throw new Error('Firebase yapılandırılmamış.');
+    const rows: T[] = [];
+    let cursor: QueryDocumentSnapshot<DocumentData> | undefined;
+    for (;;) {
+      const page = await getDocs(
+        query(
+          collection(db, path),
+          ...filters,
+          orderBy('__name__'),
+          ...(cursor ? [startAfter(cursor)] : []),
+          limit(100),
+        ),
+      );
+      rows.push(...page.docs.map((d) => ({ ...d.data(), id: d.id }) as T));
+      if (page.size < 100) return rows;
+      cursor = page.docs[page.docs.length - 1];
+    }
+  }
+  async account(id: string) {
+    return this.demo
+      ? (this.local().accounts.find((a) => a.id === id) ?? null)
+      : this.get<Account>(`accounts/${id}`);
+  }
+  async accounts() {
+    return this.demo ? this.local().accounts : this.pageAll<Account>('accounts');
+  }
+  async terms(account: Account): Promise<Term[]> {
+    if (this.demo)
+      return this.local().terms.filter((t) => account.admin || account.termIds.includes(t.id));
+    if (account.admin) return this.pageAll<Term>('terms');
+    const rows = await Promise.all(
+      account.termIds.map(async (id) => {
+        try {
+          return await this.get<Term>(`terms/${id}`);
+        } catch (error) {
+          if ((error as { code?: string }).code === 'permission-denied') return null;
+          throw error;
+        }
+      }),
+    );
+    return rows.filter((t): t is Term => t !== null);
+  }
+  async data(termId: string, branch = false, fresh = false): Promise<PeriodData> {
+    if (this.demo) {
+      const data = structuredClone(this.local().data[termId] ?? emptyData());
+      if (branch) {
+        data.scholars = [];
+        data.attendance = [];
+        data.updates = [];
+      }
+      return data;
+    }
+    const cacheKey = `${termId}:${branch ? 'branch' : 'full'}`;
+    if (!fresh && this.cache.has(cacheKey)) return structuredClone(this.cache.get(cacheKey)!);
+    const data = emptyData();
+    await Promise.all(
+      collectionNames
+        .filter((k) => !branch || !['scholars', 'attendance', 'updates'].includes(k))
+        .map(async (k) => {
+          (data[k] as unknown[]) = await this.pageAll(`terms/${termId}/${k}`);
+        }),
+    );
+    this.cache.set(cacheKey, data);
+    return structuredClone(data);
+  }
+  async monthEvents(termId: string, month: string) {
+    if (this.demo) return this.local().data[termId].events.filter((e) => e.month === month);
+    return this.pageAll<Collections['events']>(`terms/${termId}/events`, [
+      where('month', '==', month),
+    ]);
+  }
+  async createTerm(term: Term) {
+    if (this.demo) {
+      const s = this.local();
+      if (s.terms.some((t) => t.id === term.id)) throw new Error('Dönem zaten var.');
+      s.terms.push(term);
+      s.data[term.id] = emptyData();
+      this.save(s);
+      return;
+    }
+    await this.create(`terms/${term.id}`, term);
+  }
+  private async create(path: string, value: unknown) {
+    if (!db) throw new Error('Bağlantı yok.');
+    await runTransaction(db, async (tx) => {
+      const ref = this.ref(path);
+      if ((await tx.get(ref)).exists()) throw new Error('Kayıt zaten var; üzerine yazılmadı.');
+      tx.set(ref, value as DocumentData);
+    });
+  }
+  async add<K extends CollectionName>(termId: string, key: K, value: Collections[K]) {
+    if (this.demo) {
+      const s = this.local();
+      if (s.data[termId][key].some((r) => r.id === value.id)) throw new Error('Kayıt zaten var.');
+      (s.data[termId][key] as Collections[K][]).push(value);
+      this.save(s);
+      return;
+    }
+    await this.create(`terms/${termId}/${key}/${value.id}`, value);
+    this.cacheRow(termId, key, value);
+  }
+  async patch<K extends CollectionName>(
+    termId: string,
+    key: K,
+    id: string,
+    changes: Partial<Collections[K]>,
+  ) {
+    if (this.demo) {
+      const s = this.local();
+      const row = s.data[termId][key].find((r) => r.id === id);
+      if (!row) throw new Error('Kayıt bulunamadı.');
+      Object.assign(row, changes);
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    const updated = await runTransaction(db, async (tx) => {
+      const ref = this.ref(`terms/${termId}/${key}/${id}`);
+      const current = await tx.get(ref);
+      if (!current.exists()) throw new Error('Kayıt bulunamadı.');
+      tx.update(ref, changes as DocumentData);
+      return { ...current.data(), ...changes } as Collections[K];
+    });
+    this.cacheRow(termId, key, updated);
+  }
+  async archive(termId: string) {
+    if (this.demo) {
+      const s = this.local();
+      s.terms.find((t) => t.id === termId)!.status = 'archived';
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    await runTransaction(db, async (tx) => {
+      const ref = this.ref(`terms/${termId}`);
+      await tx.get(ref);
+      tx.update(ref, { status: 'archived' });
+    });
+  }
+  async saveAccount(account: Account, actorId: string) {
+    if (account.id === actorId)
+      throw new Error('Kendi yönetici yetkinizi bu ekrandan değiştiremezsiniz.');
+    if (this.demo) {
+      const s = this.local();
+      s.accounts = [...s.accounts.filter((a) => a.id !== account.id), account];
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    await runTransaction(db, async (tx) => {
+      const ref = this.ref(`accounts/${account.id}`);
+      const old = await tx.get(ref);
+      tx.set(ref, { ...account, termIds: old.exists() ? old.data().termIds : [] });
+    });
+  }
+  async assignMember(termId: string, member: Collections['members']) {
+    if (this.demo) {
+      const s = this.local();
+      const account = s.accounts.find((a) => a.id === member.id);
+      if (!account) throw new Error('Önce UID ile uygulama hesabı tanımlayın.');
+      s.data[termId].members = [
+        ...s.data[termId].members.filter((m) => m.id !== member.id),
+        member,
+      ];
+      account.termIds = member.active
+        ? [...new Set([...account.termIds, termId])]
+        : account.termIds.filter((id) => id !== termId);
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    await runTransaction(db, async (tx) => {
+      const ref = this.ref(`accounts/${member.id}`);
+      const account = await tx.get(ref);
+      if (!account.exists()) throw new Error('Önce UID ile uygulama hesabı tanımlayın.');
+      tx.set(this.ref(`terms/${termId}/members/${member.id}`), member);
+      tx.update(ref, {
+        termIds: member.active
+          ? [...new Set([...account.data().termIds, termId])]
+          : account.data().termIds.filter((id: string) => id !== termId),
+      });
+    });
+    this.cacheRow(termId, 'members', member);
+  }
+  async importScholars(
+    termId: string,
+    scholars: Collections['scholars'][],
+    progress: (n: number) => void,
+  ) {
+    let done = 0;
+    for (let chunk = 0; chunk < scholars.length; chunk += 100) {
+      for (const scholar of scholars.slice(chunk, chunk + 100)) {
+        if (this.demo) {
+          const s = this.local();
+          const t = s.terms.find((t) => t.id === termId)!;
+          if (t.rosterLocked) throw new Error('Liste sabitlenmiş; bu döneme bursiyer eklenemez.');
+          if (
+            !s.data[termId].scholars.some(
+              (r) => r.code.toLocaleLowerCase('tr-TR') === scholar.code.toLocaleLowerCase('tr-TR'),
+            )
+          ) {
+            s.data[termId].scholars.push(scholar);
+            t.scholarCount++;
+            t.lastScholar = scholar.id;
+            this.save(s);
+          }
+        } else {
+          if (!db) throw new Error('Bağlantı yok.');
+          await runTransaction(db, async (tx) => {
+            const termRef = this.ref(`terms/${termId}`),
+              scholarRef = this.ref(`terms/${termId}/scholars/${scholar.id}`);
+            const t = await tx.get(termRef),
+              existing = await tx.get(scholarRef);
+            if (t.data()?.rosterLocked)
+              throw new Error('Liste sabitlenmiş; bu döneme bursiyer eklenemez.');
+            if (existing.exists()) return;
+            tx.set(scholarRef, scholar);
+            tx.update(termRef, {
+              scholarCount: t.data()!.scholarCount + 1,
+              lastScholar: scholar.id,
+            });
+          });
+          this.cacheRow(termId, 'scholars', scholar);
+        }
+        progress(++done);
+      }
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+  }
+  async mark(
+    termId: string,
+    eventId: string,
+    scholarId: string,
+    value: Attendance['value'],
+    actor: string,
+  ) {
+    const attendance: Attendance = {
+      id: `${eventId}_${scholarId}`,
+      eventId,
+      scholarId,
+      value,
+      author: actor,
+      updatedAt: now(),
+    };
+    if (this.demo) {
+      const s = this.local();
+      const t = s.terms.find((t) => t.id === termId)!;
+      const d = s.data[termId],
+        e = d.events.find((e) => e.id === eventId)!;
+      if (e.status === 'closed' || t.status !== 'active') throw new Error('Bu kayıt salt okunur.');
+      const previous = d.attendance.find((a) => a.id === attendance.id);
+      if (!previous) e.markedCount++;
+      e.presentCount += (value === 'Katıldı' ? 1 : 0) - (previous?.value === 'Katıldı' ? 1 : 0);
+      e.lastMarkedScholar = scholarId;
+      d.attendance = [...d.attendance.filter((a) => a.id !== attendance.id), attendance];
+      t.rosterLocked = true;
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    const updated = await runTransaction(db, async (tx) => {
+      const termRef = this.ref(`terms/${termId}`),
+        eventRef = this.ref(`terms/${termId}/events/${eventId}`),
+        aRef = this.ref(`terms/${termId}/attendance/${attendance.id}`);
+      const t = await tx.get(termRef),
+        e = await tx.get(eventRef),
+        a = await tx.get(aRef);
+      if (e.data()?.status === 'closed') throw new Error('Etkinlik kapalı.');
+      if (!t.data()?.rosterLocked) tx.update(termRef, { rosterLocked: true });
+      tx.set(aRef, attendance);
+      const counters = {
+        markedCount: e.data()!.markedCount + (a.exists() ? 0 : 1),
+        presentCount:
+          e.data()!.presentCount +
+          (value === 'Katıldı' ? 1 : 0) -
+          (a.data()?.value === 'Katıldı' ? 1 : 0),
+        lastMarkedScholar: scholarId,
+      };
+      tx.update(eventRef, counters);
+      return { ...e.data(), ...counters } as Collections['events'];
+    });
+    this.cacheRow(termId, 'events', updated);
+    this.cacheRow(termId, 'attendance', attendance);
+  }
+  async close(termId: string, eventId: string) {
+    if (this.demo) {
+      const s = this.local(),
+        t = s.terms.find((t) => t.id === termId)!,
+        e = s.data[termId].events.find((e) => e.id === eventId)!;
+      if (
+        !t.rosterLocked ||
+        e.markedCount !== t.scholarCount ||
+        !e.performedWork.trim() ||
+        e.status !== 'planned'
+      )
+        throw new Error('Planı, gerçekleşen işleri ve bütün katılım kayıtlarını tamamlayın.');
+      e.status = 'closed';
+      this.save(s);
+      return;
+    }
+    await this.patch(termId, 'events', eventId, { status: 'closed' });
+  }
+  async export(term: Term): Promise<Backup> {
+    const fresh = this.demo
+      ? this.local().terms.find((t) => t.id === term.id)!
+      : (await this.get<Term>(`terms/${term.id}`))!;
+    return validateBackup({
+      format: 'cydd-pendik',
+      version: 1,
+      exportedAt: now(),
+      term: fresh,
+      data: await this.data(term.id, false, true),
+    });
+  }
+  async restore(input: unknown, progress: (n: number) => void): Promise<string> {
+    const backup = validateBackup(input);
+    const termId = uid();
+    const target = {
+      ...backup.term,
+      id: termId,
+      name: `${backup.term.name.slice(0, 125)} · Yedekten arşiv`,
+      status: 'restoring' as const,
+    };
+    await this.createTerm(target);
+    let done = 0;
+    // Yeni ve benzersiz dönem; her kayıt create-only. Kısmi aktarım görünür bir "restoring" alanında kalır.
+    for (const key of collectionNames) {
+      for (const row of backup.data[key]) {
+        await this.add(termId, key, row);
+        progress(++done);
+      }
+    }
+    const restored = await this.data(termId);
+    validateBackup({ ...backup, term: { ...target, status: 'archived' }, data: restored });
+    await this.archive(termId);
+    return termId;
+  }
+}
+export function downloadJson(value: unknown, filename: string) {
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(value, null, 2)], { type: 'application/json;charset=utf-8' }),
+  );
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

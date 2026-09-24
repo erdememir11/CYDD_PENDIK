@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+.firebase/
+*-debug.log*
+.tools/
+test-results/
+playwright-report/
+*.tsbuildinfo
+backups/
