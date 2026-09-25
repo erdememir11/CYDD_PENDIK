@@ -12,7 +12,10 @@ if (existsSync(javaRoot)) {
   );
   if (folder) {
     env.JAVA_HOME = resolve(javaRoot, folder);
-    env.PATH = `${resolve(env.JAVA_HOME, 'bin')}${delimiter}${env.PATH}`;
+    const pathKey = Object.keys(env).find((key) => key.toLowerCase() === 'path');
+const currentPath = pathKey ? env[pathKey] : '';
+if (pathKey) delete env[pathKey];
+env.PATH = `${resolve(env.JAVA_HOME, 'bin')}${delimiter}${currentPath}`;
   }
 }
 const test = process.argv[2] === 'test';
