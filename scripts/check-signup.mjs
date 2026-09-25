@@ -33,9 +33,9 @@ if (response.ok) {
 const reason = body.error?.message ?? '';
 if (reason.includes('ADMIN_ONLY_OPERATION')) {
   console.log('GEÇTİ: Son kullanıcı hesap oluşturma ADMIN_ONLY_OPERATION ile engellendi.');
-  process.exit(0);
+} else {
+  console.error(
+    `DOĞRULANAMADI: ${reason}. Geçersiz anahtar, kapalı sağlayıcı veya kota hatası kayıt yasağının kanıtı değildir.`,
+  );
+  process.exitCode = 1;
 }
-console.error(
-  `DOĞRULANAMADI: ${reason}. Geçersiz anahtar, kapalı sağlayıcı veya kota hatası kayıt yasağının kanıtı değildir.`,
-);
-process.exit(1);
