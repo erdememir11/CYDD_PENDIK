@@ -74,8 +74,13 @@ function Login({ startDemo }: { startDemo: () => void }) {
     <main className="login-page">
       <div className="login-story">
         <div className="wordmark">
-          <strong>ÇYDD</strong>
-          <span>PENDİK ŞUBESİ</span>
+          <span className="wordmark-seal" aria-hidden="true">
+            Ç
+          </span>
+          <div>
+            <strong>ÇYDD</strong>
+            <span>PENDİK ŞUBESİ</span>
+          </div>
         </div>
         <div>
           <span className="eyebrow">GENÇLİK BİRİMİ</span>
@@ -86,7 +91,10 @@ function Login({ startDemo }: { startDemo: () => void }) {
           </h1>
           <p>Bir fikrin etkinliğe, bir görevin katkıya dönüştüğü ortak çalışma alanımız.</p>
         </div>
-        <small>Çağdaş Yaşamı Destekleme Derneği · Pendik</small>
+        <div>
+          <span className="slogan">Çağdaş Türkiye’nin Gelecek Güvencesi</span>
+          <small>Çağdaş Yaşamı Destekleme Derneği · Pendik</small>
+        </div>
       </div>
       <div className="login-form">
         <span className="login-icon">
