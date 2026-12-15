@@ -1,5 +1,17 @@
 # Kabul ve test raporu
 
+## 15 Aralık 2026 güncellemesi (2): orta önemli bulgular
+
+Görev iptali ve devri (gerekçe ve değişmez geçmişle), saymanın kapanış sonrası gerçekleşen bütçe düzeltmesi, sunucuda zorunlu yoklama değişiklik geçmişi, karar defteri (boşluksuz sıra no, geçmişli düzeltme, yazdırma) ve tek kolaylaştırıcı kuralı eklendi.
+
+| Kontrol | Sonuç |
+|---|---|
+| `npm.cmd run build` | Geçti |
+| `npm.cmd test` | **20/20 geçti** (görev devri/iptali ve özet sayımı, yoklama geçmişi, karar numarası ve düzeltme, eski yedek uyumu, kurul uyarıları) |
+| `npm.cmd run test:rules` | **27/27 geçti** (yetkisiz devir, gerekçesiz değişiklik, geçmişi yeniden yazma, geçmişsiz yoklama değişikliği, uydurma geçmiş, atlanan karar numarası, geçmişsiz karar düzeltmesi, arşivde karar; gerçek Store ile uçtan uca) |
+| `npm.cmd run test:e2e` | **14/14 geçti** (masaüstü ve Pixel 7; görev devri/iptali, yoklama geçmişi, karar defteri, GBSŞYKÜ salt okuma) |
+| `node scripts/smoke-emulator.mjs` | Geçti |
+
 ## 15 Aralık 2026 güncellemesi
 
 Yönetmelik (ÇG 03.000, Güncelleme 7) ve KVKK incelemesinden sonra: bursiyer kaydı yalnız benzersiz numaraya indirildi, liste kilidi kaldırıldı (her an kişi eklenir), yönetici ve GBSŞYKÜ için ek onaylı KVKK silmesi eklendi, kolaylaştırıcı yardımcısı yürütücü ve görev atayabilir, GBSŞYKÜ bütün kayıtları okur, arşiv saklama süresi 10 yıl olarak gösterilir.

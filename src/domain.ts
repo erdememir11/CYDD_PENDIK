@@ -77,17 +77,29 @@ export const eventSchema = z
     (v) => v.month === v.date.slice(0, 7) && v.presentCount <= v.markedCount,
     'Etkinlik tarih/sayaç alanları tutarsız.',
   );
+/** Görevin iptal ve devir geçmişi: kim, ne zaman, neden değiştirdi. */
+export const taskChangeSchema = z
+  .object({
+    action: z.enum(['cancelled', 'reassigned']),
+    by: id,
+    at: z.string().datetime(),
+    from: z.string().max(120),
+    to: z.string().max(120),
+    reason: z.string().trim().min(1).max(500),
+  })
+  .strict();
 export const taskSchema = z
   .object({
     id,
     eventId: id,
     assignee: id,
     description: short,
-    status: z.enum(['assigned', 'completed']),
+    status: z.enum(['assigned', 'completed', 'cancelled']),
     completion: z.string().max(1500),
     createdBy: id,
     createdAt: z.string().datetime(),
     completedAt: z.string(),
+    history: z.array(taskChangeSchema).max(50).default([]),
   })
   .strict()
   .refine(
@@ -127,6 +139,54 @@ export const reportSchema = z
   })
   .strict()
   .refine((v) => v.id === v.eventId, 'Rapor kimliği etkinlikle eşleşmeli.');
+/** Bir katılım işareti değiştirildiğinde eski ve yeni değer ayrı kayıtta kalır. */
+export const attendanceLogSchema = z
+  .object({
+    id,
+    eventId: id,
+    scholarId: id,
+    from: z.enum(['Katıldı', 'Katılmadı']),
+    to: z.enum(['Katıldı', 'Katılmadı']),
+    author: id,
+    at: z.string().datetime(),
+  })
+  .strict()
+  .refine((v) => v.from !== v.to, 'Değişiklik kaydında eski ve yeni değer farklı olmalı.');
+const decisionFields = {
+  date,
+  text: z.string().trim().min(1).max(5000),
+  eventId: z.string().max(120),
+  submittedToBoard: z.boolean(),
+  announced: z.boolean(),
+};
+/** Yönetmelik m.12 ve m.31: kurul kararları tarih ve sıra numarasıyla saklanır. */
+export const decisionSchema = z
+  .object({
+    id,
+    number: z.number().int().min(1).max(100000),
+    ...decisionFields,
+    author: id,
+    createdAt: z.string().datetime(),
+    updatedBy: id,
+    updatedAt: z.string().datetime(),
+    lastRevision: z.string().max(120),
+  })
+  .strict()
+  .refine((v) => v.id === `k${v.number}`, 'Karar kimliği sıra numarasıyla eşleşmeli.');
+/** Karar düzeltildiğinde önceki hali silinmeden saklanır. */
+export const decisionRevisionSchema = z
+  .object({
+    id,
+    decisionId: id,
+    previous: z.object(decisionFields).strict(),
+    editor: id,
+    at: z.string().datetime(),
+  })
+  .strict();
+export type TaskChange = z.infer<typeof taskChangeSchema>;
+export type AttendanceLog = z.infer<typeof attendanceLogSchema>;
+export type Decision = z.infer<typeof decisionSchema>;
+export type DecisionRevision = z.infer<typeof decisionRevisionSchema>;
 export type Term = z.infer<typeof termSchema>;
 export type Member = z.infer<typeof memberSchema>;
 export type Scholar = z.infer<typeof scholarSchema>;
@@ -150,6 +210,9 @@ export type Collections = {
   updates: Update;
   attendance: Attendance;
   reports: Report;
+  attendanceLog: AttendanceLog;
+  decisions: Decision;
+  decisionRevisions: DecisionRevision;
 };
 export type CollectionName = keyof Collections;
 export const collectionNames: CollectionName[] = [
@@ -160,6 +223,9 @@ export const collectionNames: CollectionName[] = [
   'updates',
   'attendance',
   'reports',
+  'attendanceLog',
+  'decisions',
+  'decisionRevisions',
 ];
 export type PeriodData = { [K in CollectionName]: Collections[K][] };
 export const emptyData = (): PeriodData => ({
@@ -170,7 +236,30 @@ export const emptyData = (): PeriodData => ({
   updates: [],
   attendance: [],
   reports: [],
+  attendanceLog: [],
+  decisions: [],
+  decisionRevisions: [],
 });
+/** Yönetmelik m.11: önerilen kurul yapısı. Yalnız tek kolaylaştırıcı zorunludur. */
+export const boardShape: Partial<Record<Role, number>> = {
+  facilitator: 1,
+  assistant: 2,
+  secretary: 1,
+  treasurer: 1,
+  reserve: 2,
+};
+export function boardWarnings(members: Member[]): string[] {
+  const active = members.filter((m) => m.active);
+  return (Object.entries(boardShape) as [Role, number][])
+    .map(([role, expected]) => {
+      const count = active.filter((m) => m.role === role).length;
+      return count === expected
+        ? ''
+        : `${roles[role]}: yönetmelik ${expected} kişi öngörür, şu an ${count} kişi.`;
+    })
+    .filter(Boolean);
+}
+export const openTasks = (tasks: Task[]) => tasks.filter((t) => t.status !== 'cancelled');
 export const uid = () => crypto.randomUUID();
 export const now = () => new Date().toISOString();
 export const money = (n: number) =>
@@ -228,7 +317,8 @@ export function summary(data: PeriodData) {
       .filter((m) => m.role !== 'branch')
       .map((m) => ({
         ...m,
-        assigned: data.tasks.filter((t) => t.assignee === m.id).length,
+        // İptal edilen görevler üstlenilen/bekleyen sayılmaz.
+        assigned: openTasks(data.tasks).filter((t) => t.assignee === m.id).length,
         completed: data.tasks.filter((t) => t.assignee === m.id && t.status === 'completed').length,
       })),
   };
@@ -249,6 +339,9 @@ const backupSchema = z
         updates: z.array(updateSchema),
         attendance: z.array(attendanceSchema),
         reports: z.array(reportSchema),
+        attendanceLog: z.array(attendanceLogSchema).default([]),
+        decisions: z.array(decisionSchema).default([]),
+        decisionRevisions: z.array(decisionRevisionSchema).default([]),
       })
       .strict(),
   })
@@ -306,6 +399,25 @@ export function validateBackup(input: unknown): Backup {
     throw new Error('Katılım ilişkisi hatalı.');
   if (reports.some((r) => !hasEvent(r.eventId) || !hasMember(r.author)))
     throw new Error('Rapor ilişkisi hatalı.');
+  const { attendanceLog, decisions, decisionRevisions } = b.data;
+  if (attendanceLog.some((l) => !hasEvent(l.eventId) || !hasMember(l.author)))
+    throw new Error('Yoklama geçmişi ilişkisi hatalı.');
+  if (
+    decisions.some(
+      (d) =>
+        !hasMember(d.author) ||
+        !hasMember(d.updatedBy) ||
+        (d.eventId && !hasEvent(d.eventId)) ||
+        (d.number > 1 && !decisions.some((p) => p.number === d.number - 1)),
+    )
+  )
+    throw new Error('Karar defteri ilişkisi veya sıra numarası hatalı.');
+  if (
+    decisionRevisions.some(
+      (r) => !decisions.some((d) => d.id === r.decisionId) || !hasMember(r.editor),
+    )
+  )
+    throw new Error('Karar düzeltme geçmişi ilişkisi hatalı.');
   for (const e of events) {
     const marks = attendance.filter((a) => a.eventId === e.id);
     if (

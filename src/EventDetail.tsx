@@ -24,8 +24,11 @@ export function TaskRow({
   ws: Workspace;
   openEvent?: () => void;
 }) {
-  const { data, account, term, run, store } = ws;
+  const { data, account, term, run, store, role } = ws;
   const event = data.events.find((e) => e.id === task.eventId);
+  const memberName = (id: string) => data.members.find((m) => m.id === id)?.name ?? id;
+  // Yönetmelik m.12: görev dağılımını kolaylaştırıcı ve yardımcıları yönetir.
+  const manage = isCoordinator(role) && term.status === 'active' && event?.status !== 'closed';
   return (
     <article className="task-row">
       <div className={`task-marker ${task.status === 'completed' ? 'done' : ''}`}>
@@ -54,6 +57,7 @@ export function TaskRow({
             <small>{new Date(task.completedAt).toLocaleString('tr-TR')}</small>
           </div>
         ) : (
+          task.status === 'assigned' &&
           task.assignee === account.id &&
           term.status === 'active' &&
           event?.status !== 'closed' && (
@@ -86,6 +90,66 @@ export function TaskRow({
             </form>
           )
         )}
+        {task.history.length > 0 && (
+          <ul className="task-history" aria-label="Görev değişiklik geçmişi">
+            {task.history.map((h, i) => (
+              <li key={i}>
+                <small>
+                  {new Date(h.at).toLocaleString('tr-TR')} · {memberName(h.by)}:{' '}
+                  {h.action === 'cancelled'
+                    ? 'iptal etti'
+                    : `${memberName(h.from)} → ${memberName(h.to)} devretti`}{' '}
+                  · Gerekçe: {h.reason}
+                </small>
+              </li>
+            ))}
+          </ul>
+        )}
+        {manage && task.status === 'assigned' && (
+          <form
+            className="inline-form task-change"
+            onSubmit={async (e) => {
+              const f = formValues(e);
+              const to = value(f, 'to');
+              await run(
+                () =>
+                  store.changeTask(
+                    term.id,
+                    task.id,
+                    {
+                      action: to ? 'reassigned' : 'cancelled',
+                      to,
+                      reason: value(f, 'reason'),
+                    },
+                    account.id,
+                  ),
+                to ? 'Görev devredildi.' : 'Görev iptal edildi.',
+              );
+            }}
+          >
+            <select name="to" aria-label="Görevin yeni sorumlusu" defaultValue="">
+              <option value="">İptal et (kimseye devretme)</option>
+              {data.members
+                .filter((m) => m.active && m.role !== 'branch' && m.id !== task.assignee)
+                .map((m) => (
+                  <option key={m.id} value={m.id}>
+                    Devret: {m.name}
+                  </option>
+                ))}
+            </select>
+            <input
+              name="reason"
+              aria-label="Değişiklik gerekçesi"
+              placeholder="Gerekçe"
+              required
+              maxLength={500}
+              pattern=".*\S.*"
+            />
+            <button className="button secondary" type="submit">
+              Uygula
+            </button>
+          </form>
+        )}
       </div>
     </article>
   );
@@ -113,6 +177,9 @@ export function EventDetail({
   const report = data.reports.find((r) => r.eventId === event.id);
   const tasks = data.tasks.filter((t) => t.eventId === event.id);
   const marks = data.attendance.filter((a) => a.eventId === event.id);
+  const changes = data.attendanceLog
+    .filter((l) => l.eventId === event.id)
+    .sort((a, b) => b.at.localeCompare(a.at));
   const updates = data.updates
     .filter((u) => u.eventId === event.id)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -311,6 +378,7 @@ export function EventDetail({
                             createdBy: account.id,
                             createdAt: now(),
                             completedAt: '',
+                            history: [],
                           }),
                         'Görev atandı.',
                       )
@@ -590,6 +658,25 @@ export function EventDetail({
               Yönetici, Bursiyerler ekranından dönem listesini yüklemeli.
             </Empty>
           )}
+          {changes.length > 0 && (
+            <div className="separated">
+              <h3>Yoklama değişiklik geçmişi</h3>
+              <ul className="plain-list" aria-label="Yoklama değişiklik geçmişi">
+                {changes.map((l) => (
+                  <li key={l.id}>
+                    <small>
+                      {new Date(l.at).toLocaleString('tr-TR')} ·{' '}
+                      {data.members.find((m) => m.id === l.author)?.name ?? l.author}:{' '}
+                      <strong>
+                        {data.scholars.find((s) => s.id === l.scholarId)?.code ?? 'silinmiş kayıt'}
+                      </strong>{' '}
+                      {l.from} → {l.to}
+                    </small>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
       )}
       {tab === 'budget' && (
@@ -605,7 +692,7 @@ export function EventDetail({
               <strong>{money(event.actualBudget)}</strong>
             </div>
           </div>
-          {role === 'treasurer' && open ? (
+          {role === 'treasurer' && active ? (
             <form
               className="form-grid"
               onSubmit={async (e) => {
@@ -613,7 +700,7 @@ export function EventDetail({
                 await run(
                   () =>
                     store.patch(term.id, 'events', event.id, {
-                      plannedBudget: numeric(f, 'plannedBudget'),
+                      ...(open ? { plannedBudget: numeric(f, 'plannedBudget') } : {}),
                       actualBudget: numeric(f, 'actualBudget'),
                       budgetNote: value(f, 'budgetNote'),
                     }),
@@ -621,6 +708,12 @@ export function EventDetail({
                 );
               }}
             >
+              {!open && (
+                <div className="notice" style={{ gridColumn: '1 / -1' }}>
+                  Etkinlik kapandı. Gerçekleşen bütçe ve açıklama dönem arşivlenene kadar
+                  düzeltilebilir; planlanan bütçe değişmez.
+                </div>
+              )}
               <Field label="Planlanan bütçe (₺)">
                 <input
                   type="number"
@@ -629,6 +722,7 @@ export function EventDetail({
                   max="100000000"
                   step="0.01"
                   defaultValue={event.plannedBudget}
+                  disabled={!open}
                   required
                 />
               </Field>

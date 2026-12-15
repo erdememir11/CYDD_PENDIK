@@ -1639,6 +1639,47 @@ tr:last-child td {
     scroll-behavior: auto !important;
   }
 }
+
+/* Görev geçmişi, yoklama geçmişi ve karar defteri */
+.plain-list,
+.task-history {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+}
+.task-history small,
+.plain-list small {
+  color: var(--muted);
+}
+.task-change {
+  margin-top: 10px;
+}
+.check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.pre-line {
+  white-space: pre-line;
+}
+.decision-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 18px;
+}
+.decision + .decision {
+  border-top: 1px solid var(--border);
+  padding-top: 18px;
+}
+.decision h3 {
+  margin: 0;
+}
+
 @media print {
   @page {
     size: A4;

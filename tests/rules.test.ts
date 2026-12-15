@@ -27,8 +27,9 @@ const db = (user?: string) =>
 const path = (name: string) => `terms/${demoTerm.id}/${name}`;
 const asUser = (user: string, p: string) => doc(db(user), p);
 const eventRef = (user: string) => asUser(user, path('events/tanisma'));
-async function mark(user: string, scholar: string, value: string) {
+async function mark(user: string, scholar: string, value: string, writeLog = true) {
   const client = db(user);
+  const updatedAt = now();
   return runTransaction(client, async (tx) => {
     const tRef = doc(client, `terms/${demoTerm.id}`),
       eRef = doc(client, path('events/tanisma')),
@@ -43,8 +44,20 @@ async function mark(user: string, scholar: string, value: string) {
       scholarId: scholar,
       value,
       author: user,
-      updatedAt: now(),
+      updatedAt,
     });
+    if (writeLog && old.exists() && old.data().value !== value) {
+      const id = `tanisma_${scholar}_${updatedAt.replace(/\D/g, '')}`;
+      tx.set(doc(client, path(`attendanceLog/${id}`)), {
+        id,
+        eventId: 'tanisma',
+        scholarId: scholar,
+        from: old.data().value,
+        to: value,
+        author: user,
+        at: updatedAt,
+      });
+    }
     tx.update(eRef, {
       markedCount: e.data()!.markedCount + (old.exists() ? 0 : 1),
       presentCount:
@@ -363,7 +376,13 @@ describe('Firestore sunucu yetkileri', () => {
     for (const s of ['s1', 's2', 's3']) await assertSucceeds(mark('demo-assistant', s, 'Katıldı'));
     await assertSucceeds(updateDoc(eventRef('demo-assistant'), { status: 'closed' }));
     await assertFails(mark('demo-assistant', 's1', 'Katılmadı'));
-    await assertFails(updateDoc(eventRef('demo-treasurer'), { actualBudget: 100 }));
+    // O4: sayman kapanan etkinliğin gerçekleşen bütçesini dönem bitene kadar düzeltir.
+    await assertSucceeds(
+      updateDoc(eventRef('demo-treasurer'), { actualBudget: 100, budgetNote: 'Fatura geldi' }),
+    );
+    await assertFails(updateDoc(eventRef('demo-treasurer'), { plannedBudget: 500 }));
+    await assertFails(updateDoc(eventRef('demo-secretary'), { actualBudget: 120 }));
+    await assertFails(updateDoc(eventRef('demo-treasurer'), { actualBudget: -1 }));
     await assertFails(
       updateDoc(asUser('demo-reserve', path('tasks/davet')), {
         status: 'completed',
@@ -430,6 +449,250 @@ describe('Firestore sunucu yetkileri', () => {
       await assertSucceeds(b.commit());
     }
   }, 30000);
+  it('O3: görev gerekçeyle iptal edilir veya devredilir; geçmiş korunur', async () => {
+    const entry = (over: Record<string, string>) => ({
+      action: 'reassigned',
+      by: 'demo-assistant',
+      at: now(),
+      from: 'demo-reserve',
+      to: 'demo-secretary',
+      reason: 'Yedek üye izinde',
+      ...over,
+    });
+    const task = (user: string) => asUser(user, path('tasks/davet'));
+    // Yalnız kolaylaştırıcı ve yardımcıları; gerekçe zorunlu; GBSŞYKÜ'ye devredilemez.
+    for (const user of ['demo-secretary', 'demo-reserve', 'demo-branch'])
+      await assertFails(
+        updateDoc(task(user), {
+          assignee: 'demo-secretary',
+          history: [entry({ by: user })],
+        }),
+      );
+    await assertFails(
+      updateDoc(task('demo-assistant'), {
+        assignee: 'demo-secretary',
+        history: [entry({ reason: '  ' })],
+      }),
+    );
+    await assertFails(
+      updateDoc(task('demo-assistant'), {
+        assignee: 'demo-branch',
+        history: [entry({ to: 'demo-branch' })],
+      }),
+    );
+    await assertFails(
+      updateDoc(task('demo-assistant'), {
+        assignee: 'demo-secretary',
+        history: [entry({ by: 'demo-admin' })],
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(task('demo-assistant'), { assignee: 'demo-secretary', history: [entry({})] }),
+    );
+    const first = (await getDoc(task('demo-admin'))).data()!.history[0];
+    // Geçmiş yeniden yazılamaz.
+    await assertFails(
+      updateDoc(task('demo-admin'), {
+        status: 'cancelled',
+        history: [
+          { ...first, reason: 'değiştirildi' },
+          entry({
+            action: 'cancelled',
+            by: 'demo-admin',
+            from: 'demo-secretary',
+            to: '',
+            reason: 'x',
+          }),
+        ],
+      }),
+    );
+    await assertSucceeds(
+      updateDoc(task('demo-admin'), {
+        status: 'cancelled',
+        history: [
+          first,
+          entry({
+            action: 'cancelled',
+            by: 'demo-admin',
+            from: 'demo-secretary',
+            to: '',
+            reason: 'Etkinlik ertelendi',
+          }),
+        ],
+      }),
+    );
+    // İptal edilen görev tamamlanamaz, yeniden devredilemez.
+    await assertFails(
+      updateDoc(task('demo-secretary'), {
+        status: 'completed',
+        completion: 'Yaptım',
+        completedAt: now(),
+      }),
+    );
+  });
+  it('O5: değişen yoklama işareti geçmişe yazılmadan kaydedilemez; geçmiş değiştirilemez', async () => {
+    await assertSucceeds(mark('demo-assistant', 's1', 'Katıldı'));
+    await assertFails(mark('demo-reserve', 's1', 'Katılmadı', false));
+    await assertSucceeds(mark('demo-reserve', 's1', 'Katılmadı'));
+    // Aynı değerle yeniden işaretleme geçmiş gerektirmez.
+    await assertSucceeds(mark('demo-reserve', 's1', 'Katılmadı', false));
+    const logs = await getDocs(
+      query(collection(db('demo-branch'), path('attendanceLog')), limit(100)),
+    );
+    expect(logs.docs.map((d) => [d.data().from, d.data().to, d.data().author])).toEqual([
+      ['Katıldı', 'Katılmadı', 'demo-reserve'],
+    ]);
+    const log = logs.docs[0];
+    await assertFails(updateDoc(doc(db('demo-admin'), log.ref.path), { from: 'Katılmadı' }));
+    await assertFails(deleteDoc(doc(db('demo-assistant'), log.ref.path)));
+    // Bağımsız, uydurma geçmiş kaydı oluşturulamaz.
+    await assertFails(
+      setDoc(asUser('demo-assistant', path('attendanceLog/sahte')), {
+        id: 'sahte',
+        eventId: 'tanisma',
+        scholarId: 's2',
+        from: 'Katıldı',
+        to: 'Katılmadı',
+        author: 'demo-assistant',
+        at: now(),
+      }),
+    );
+  });
+  it('O6: karar defteri sıralı numara alır; yazman ve kolaylaştırıcı girer, düzeltme geçmişlidir', async () => {
+    const decision = (n: number, author: string) => {
+      const at = now();
+      return {
+        id: `k${n}`,
+        number: n,
+        date: '2026-10-01',
+        text: `Karar ${n}`,
+        eventId: 'tanisma',
+        submittedToBoard: false,
+        announced: false,
+        author,
+        createdAt: at,
+        updatedBy: author,
+        updatedAt: at,
+        lastRevision: '',
+      };
+    };
+    for (const user of ['demo-assistant', 'demo-treasurer', 'demo-reserve', 'demo-branch'])
+      await assertFails(setDoc(asUser(user, path('decisions/k1')), decision(1, user)));
+    await assertFails(
+      setDoc(asUser('demo-secretary', path('decisions/k2')), decision(2, 'demo-secretary')),
+    );
+    await assertFails(
+      setDoc(asUser('demo-secretary', path('decisions/k1')), {
+        ...decision(1, 'demo-secretary'),
+        id: 'k9',
+      }),
+    );
+    await assertSucceeds(
+      setDoc(asUser('demo-secretary', path('decisions/k1')), decision(1, 'demo-secretary')),
+    );
+    await assertSucceeds(
+      setDoc(asUser('demo-admin', path('decisions/k2')), decision(2, 'demo-admin')),
+    );
+    await assertFails(
+      setDoc(asUser('demo-admin', path('decisions/k4')), decision(4, 'demo-admin')),
+    );
+    await assertSucceeds(getDoc(asUser('demo-branch', path('decisions/k1'))));
+    // Geçmiş kaydı olmadan düzeltme yapılamaz, karar silinemez.
+    await assertFails(
+      updateDoc(asUser('demo-secretary', path('decisions/k1')), {
+        text: 'Gizli düzeltme',
+        updatedBy: 'demo-secretary',
+        updatedAt: now(),
+      }),
+    );
+    await assertFails(deleteDoc(asUser('demo-secretary', path('decisions/k1'))));
+    const revise = (user: string, previousText: string) => {
+      const client = db(user);
+      return runTransaction(client, async (tx) => {
+        const at = now();
+        tx.set(doc(client, path('decisionRevisions/r1')), {
+          id: 'r1',
+          decisionId: 'k1',
+          previous: {
+            date: '2026-10-01',
+            text: previousText,
+            eventId: 'tanisma',
+            submittedToBoard: false,
+            announced: false,
+          },
+          editor: user,
+          at,
+        });
+        tx.update(doc(client, path('decisions/k1')), {
+          text: 'Düzeltilmiş karar',
+          announced: true,
+          updatedBy: user,
+          updatedAt: at,
+          lastRevision: 'r1',
+        });
+      });
+    };
+    await assertFails(revise('demo-secretary', 'Uydurma önceki metin'));
+    await assertFails(revise('demo-reserve', 'Karar 1'));
+    await assertSucceeds(revise('demo-secretary', 'Karar 1'));
+    const k1 = (await getDoc(asUser('demo-branch', path('decisions/k1')))).data()!;
+    expect([k1.text, k1.announced, k1.lastRevision]).toEqual(['Düzeltilmiş karar', true, 'r1']);
+    await assertFails(
+      updateDoc(asUser('demo-secretary', path('decisionRevisions/r1')), { editor: 'demo-admin' }),
+    );
+    await assertSucceeds(
+      updateDoc(asUser('demo-admin', `terms/${demoTerm.id}`), { status: 'archived' }),
+    );
+    await assertFails(
+      setDoc(asUser('demo-secretary', path('decisions/k3')), decision(3, 'demo-secretary')),
+    );
+  });
+  it('gerçek Store: görev devri, yoklama geçmişi, karar defteri ve KVKK silmesi kurallardan geçer', async () => {
+    const as = async (user: string) => {
+      vi.resetModules();
+      vi.doMock('../src/firebase', () => ({ db: db(user) }));
+      const { Store } = await import('../src/store');
+      return new Store(false);
+    };
+    const assistant = await as('demo-assistant');
+    await assistant.changeTask(
+      demoTerm.id,
+      'davet',
+      { action: 'reassigned', to: 'demo-secretary', reason: 'Yedek üye izinde' },
+      'demo-assistant',
+    );
+    await assistant.mark(demoTerm.id, 'tanisma', 's1', 'Katıldı', 'demo-assistant');
+    await assistant.mark(demoTerm.id, 'tanisma', 's1', 'Katılmadı', 'demo-assistant');
+    const secretary = await as('demo-secretary');
+    const fields = {
+      date: '2026-10-01',
+      text: 'İlk karar',
+      eventId: '',
+      submittedToBoard: true,
+      announced: false,
+    };
+    await secretary.addDecision(demoTerm.id, fields, 'demo-secretary');
+    await secretary.addDecision(demoTerm.id, { ...fields, text: 'İkinci' }, 'demo-secretary');
+    await secretary.editDecision(
+      demoTerm.id,
+      'k1',
+      { ...fields, text: 'Düzeltildi' },
+      'demo-secretary',
+    );
+    const branch = await as('demo-branch');
+    const d = await branch.data(demoTerm.id, true);
+    expect(d.tasks.find((t) => t.id === 'davet')!.assignee).toBe('demo-secretary');
+    expect(d.attendanceLog).toHaveLength(1);
+    expect(d.decisions.map((x) => [x.id, x.text])).toEqual([
+      ['k1', 'Düzeltildi'],
+      ['k2', 'İkinci'],
+    ]);
+    expect(d.decisionRevisions[0].previous.text).toBe('İlk karar');
+    await branch.removeScholar(demoTerm.id, 's1');
+    expect((await branch.data(demoTerm.id, true)).attendanceLog).toHaveLength(0);
+    vi.doUnmock('../src/firebase');
+    vi.resetModules();
+  });
   it('dönem devrinde eski kurulun bütün yazma yetkileri kalkar', async () => {
     await assertSucceeds(
       updateDoc(asUser('demo-admin', `terms/${demoTerm.id}`), { status: 'archived' }),

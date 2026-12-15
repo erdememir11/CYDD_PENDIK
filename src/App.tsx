@@ -23,7 +23,9 @@ import {
   X,
   Leaf,
   LockKeyhole,
+  BookText,
 } from 'lucide-react';
+import { Decisions } from './Decisions';
 import { auth, authReady, configured, demoEnabled } from './firebase';
 import { Store } from './store';
 import {
@@ -547,6 +549,7 @@ export default function App() {
     { id: 'calendar', label: 'Etkinlik takvimi', icon: CalendarDays },
     ...(!branch ? [{ id: 'tasks', label: 'Görevlerim', icon: ListChecks }] : []),
     { id: 'scholars', label: 'Bursiyerler', icon: Users },
+    { id: 'decisions', label: 'Karar defteri', icon: BookText },
     { id: 'summary', label: 'Dönem özeti', icon: ChartNoAxesCombined },
     ...(account.admin ? [{ id: 'admin', label: 'Yönetim', icon: Settings }] : []),
   ];
@@ -965,6 +968,7 @@ export default function App() {
                     </div>
                   )}
                   {page === 'scholars' && <Scholars key={termId} ws={ws} />}
+                  {page === 'decisions' && <Decisions key={termId} ws={ws} />}
                   {page === 'summary' && <PeriodSummary key={termId} ws={ws} />}
                   {page === 'admin' && account.admin && (
                     <Administration key={termId} ws={ws} accounts={accounts} />

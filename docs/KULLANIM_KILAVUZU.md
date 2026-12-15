@@ -39,6 +39,8 @@ Yürütücü, kolaylaştırıcı veya yardımcısı **Planı düzenle** ile amac
 
 Kolaylaştırıcı veya yardımcısı (yönetmelik m.12) **Plan ve görevler → Görev paylaşımı** altında sorumlu kişiyi ve yapacağı işi seçip **Görev ata** der. Kişi başına ayrı görev kaydı oluşturulur; örneğin “Davet metnini hazırla”, “İkram malzemelerini temin et”.
 
+**Görev iptali ve devri:** Kolaylaştırıcı veya yardımcısı devam eden bir görevin altındaki seçiciden **Devret: <üye>** ya da **İptal et** seçer, **Gerekçe** yazar ve **Uygula** der. Gerekçe zorunludur. Kim, ne zaman, kimden kime ve neden değiştirdi görevin altında kalıcı olarak görünür; bu geçmiş silinemez ve değiştirilemez. İptal edilen görev **Dönem özeti**nde üstlenilen veya bekleyen sayılmaz.
+
 Üye kendi **Görevlerim** alanında veya etkinlik dosyasında görevini görür. İşi bitirince açıklama alanına **ne yaptığını** yazar ve **Tamamladım** düğmesine basar. Boş açıklama kabul edilmez; başka biri onun yerine tamamlayamaz. Örneğin “Davet metnini yazdım ve kurulun incelemesine sundum.”
 
 Atanan ve tamamlanan işler, sorumlu ve tamamlama açıklaması tüm kurul üyelerinde görünür. **Çalışma güncellemeleri** alanına etkinlikle ilgili gelişmeleri yazıp paylaşabilirsiniz. Yazar ve zaman kaydedilir; geçmiş güncellemeler üzerine yazılmaz. Yanlışlıkla kişisel veri yazılan bir güncellemeyi yönetici veya GBSŞYKÜ, **Sil** düğmesine basıp onay için SİL yazarak kaldırabilir.
@@ -47,19 +49,19 @@ Atanan ve tamamlanan işler, sorumlu ve tamamlama açıklaması tüm kurul üyel
 
 Planlanan etkinlikte **Katılım** sekmesini açın. Kurul üyeleri listede her kişi için yalnız **Katıldı** veya **Katılmadı** düğmesine basabilir. Gri “Henüz işaretlenmedi” ifadesi bir üçüncü katılım değeri değildir; o kişi için henüz kayıt yoktur.
 
-Yanlış seçim etkinlik kapanmadan diğer düğmeye basılarak düzeltilebilir; kişi tekrar sayılmaz. Arama kutusu bursiyer numarasıyla filtreler.
+Yanlış seçim etkinlik kapanmadan diğer düğmeye basılarak düzeltilebilir; kişi tekrar sayılmaz. Her düzeltme sekmenin altındaki **Yoklama değişiklik geçmişi**ne eski ve yeni değer, değiştiren kişi ve zamanla yazılır. Bu geçmişi bütün kurul ve GBSŞYKÜ görür; kimse değiştiremez. Arama kutusu bursiyer numarasıyla filtreler.
 
 **Bursiyerler → Katılım geçmişi** ile bir bursiyerin dönem içinde hangi etkinliklere katıldığını ve katılmadığını görün. GBSŞYKÜ (şube sorumlusu) da bu ekranları ve bütün dönem kayıtlarını görür; etkinlik kayıtlarını değiştirmez.
 
 ## 7. Bütçe — sayman
 
-Etkinlikte **Bütçe** sekmesine geçin. **Planlanan bütçe**, **Gerçekleşen bütçe** ve açıklamayı girip **Bütçeyi kaydet** deyin. Tutarlar Türk lirasıdır; negatif olamaz. Örneğin plan 750 ₺, harcama 620 ₺ olabilir. Diğer üyeler bu alanları okuyabilir, değiştiremez. Harcamaları kapanıştan önce tamamlayın.
+Etkinlikte **Bütçe** sekmesine geçin. **Planlanan bütçe**, **Gerçekleşen bütçe** ve açıklamayı girip **Bütçeyi kaydet** deyin. Tutarlar Türk lirasıdır; negatif olamaz. Örneğin plan 750 ₺, harcama 620 ₺ olabilir. Diğer üyeler bu alanları okuyabilir, değiştiremez. Etkinlik kapandıktan sonra fatura geç gelirse sayman **gerçekleşen bütçe** ve açıklamayı dönem arşivlenene kadar düzeltebilir; planlanan bütçe kapanışta sabitlenir.
 
 ## 8. Etkinliği kapatma
 
 Etkinlik bittikten sonra görev sahipleri açıklamalarını, sayman gerçekleşen bütçeyi tamamlar. Yürütücü **Planı düzenle → Gerçekleşen işler** alanına yapılanları kaydeder. Bütün bursiyerler için yoklama girilmiş olmalıdır.
 
-Yürütücü, kolaylaştırıcı veya yardımcısı **Etkinliği kapat** düğmesine basar ve kapanışı onaylar. Eksik yoklamada düğme açılmaz; sunucuya doğrudan kapanış isteği gönderilse de reddedilir. Kapanan etkinliğin planı, görevleri, katılımı ve bütçesi değişmez. Açık kalan görevler özetlerde açık görünmeye devam eder; bu yüzden görev kayıtlarını kapanıştan önce kontrol edin. Yazman raporu dönem arşivlenene kadar düzenleyebilir.
+Yürütücü, kolaylaştırıcı veya yardımcısı **Etkinliği kapat** düğmesine basar ve kapanışı onaylar. Eksik yoklamada düğme açılmaz; sunucuya doğrudan kapanış isteği gönderilse de reddedilir. Kapanan etkinliğin planı, görevleri ve katılımı değişmez; yalnız sayman gerçekleşen bütçeyi dönem sonuna kadar düzeltebilir. Açık kalan görevler özetlerde açık görünmeye devam eder; bu yüzden görev kayıtlarını kapanıştan önce kontrol edin. Yazman raporu dönem arşivlenene kadar düzenleyebilir.
 
 ## 9. Rapor hazırlama — yazman
 
@@ -68,6 +70,12 @@ Etkinliğin **Etkinlik raporu** sekmesinde **Sonuçlar ve kazanımlar** ile **De
 Şablon amaç/planı, gerçekleşen işleri, görevleri, katılımı ve bütçeyi kayıtlardan getirir. Kurul görünümünde katılan bursiyerler de listelenir; şube görünümünde yalnız sayılar vardır. Etkinlik açıkken rapor taslak olarak belirtilir.
 
 **Yazdır / PDF** düğmesi tarayıcının yazdırma penceresini açar. Yazıcı yerine **PDF olarak kaydet**, A4 kağıt seçin; tarayıcının otomatik üstbilgi/altbilgisini kapatabilirsiniz. Menü ve düğmeler yazdırılmaz. Oluşan PDF kişisel veri içerebilir; yalnız yetkili kişilerle paylaşın.
+
+## 9a. Karar defteri — yazman (yönetmelik m.12, m.31)
+
+Sol menüden **Karar defteri**ni açın. **Karar tarihi**, isteğe bağlı **İlgili etkinlik** ve **Karar metni**ni girin; **ŞYK'ya sunuldu** ve **Gönüllülere duyuruldu** kutularını işaretleyip **Kararı deftere işle** deyin. Sıra numarası (Karar 1, Karar 2 …) otomatik ve boşluksuz verilir; karar silinemez.
+
+Kararları yazman girer; yazman yoksa kolaylaştırıcı da girebilir. Hatalı bir kararı **Düzelt** ile değiştirebilirsiniz; önceki metin, düzelten kişi ve zaman **Düzeltme geçmişi** altında saklanır. Bütün kurul ve GBSŞYKÜ defteri okur. **Yazdır** düğmesi dönem sonunda defterin çıktısını alır.
 
 ## 10. Dönemi değerlendirme ve kapatma
 

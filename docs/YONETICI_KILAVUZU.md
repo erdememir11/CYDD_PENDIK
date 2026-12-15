@@ -99,7 +99,7 @@ Firebase CLI'nin verdiği HTTPS adresini açın. Hosting `dist/` içeriğini yay
 
 **Yönetici değişikliği:** Önce yeni/yedek yöneticinin ayrı hesabını ve erişimini doğrulayın, sonra diğer yönetici eski hesabın yöneticiliğini/erişimini kapatsın. Uygulama kendi yönetici hesabınızı kapatmanızı engeller. Firebase IAM ve kod deposu yetkilerini ayrıca devredin.
 
-**Roller:** Uygulama yöneticisi kolaylaştırıcıdır. GBSŞYKÜ'ye dönem rolü olarak **GBSŞYKÜ (şube sorumlusu)** verin; bütün kayıtları okur ve KVKK silme taleplerini uygular.
+**Roller:** Uygulama yöneticisi kolaylaştırıcıdır. Bir dönemde yalnız bir kolaylaştırıcı atanabilir; ikinci kişi seçilirse uygulama önce mevcut kolaylaştırıcının rolünü değiştirmenizi ister. Yönetmelik m.11'deki diğer sayılar (2 yardımcı, 1 yazman, 1 sayman, 2 yedek) tutmazsa **Yönetim** ekranında yalnız uyarı çıkar; büyük şubelerde kurul genişletilebilir. GBSŞYKÜ'ye dönem rolü olarak **GBSŞYKÜ (şube sorumlusu)** verin; bütün kayıtları okur ve KVKK silme taleplerini uygular.
 
 **Bursiyer–kişi eşleşmesi:** Uygulamada yalnız benzersiz bursiyer numarası bulunur. Numaranın kime ait olduğunu gösteren Excel dosyası yalnız dernek yöneticilerinin bilgisayarında, erişimi sınırlı tutulur; uygulamaya, kod deposuna veya yedek klasörüne konmaz.
 

@@ -28,9 +28,12 @@ terms/{termId}                      Dönem, tarih aralığı, durum, liste sayac
   members/{authUid}                 Dönem görevi, görünen ad, dönem erişimi
   scholars/{sha256(normalizedCode)} Yalnız benzersiz bursiyer numarası (ad soyad yok)
   events/{uuid}                    Tek yürütücü, plan/bütçe ve katılım sayaçları
-  tasks/{uuid}                     Etkinlik, sorumlu, iş tanımı, durum ve açıklama
+  tasks/{uuid}                     Etkinlik, sorumlu, iş tanımı, durum, açıklama, iptal/devir geçmişi
   updates/{uuid}                   Etkinlik, yazar, metin ve zaman
   attendance/{eventId}_{scholarId}  İki değerli yoklama; işaretsizde belge yok
+  attendanceLog/{yoklamaId}_{zaman} Değişen yoklama işaretinin eski/yeni değeri, yazarı, zamanı
+  decisions/k{sıra}                 Karar defteri: boşluksuz sıra no, tarih, metin, ŞYK/duyuru işareti
+  decisionRevisions/{uuid}          Düzeltilen kararın önceki hali
   reports/{eventId}                Sabit şablonun yazman alanları
 ```
 
@@ -44,15 +47,18 @@ GBSŞYKÜ (`branch` rolü, yönetmelik m.7) bütün dönem koleksiyonlarını ok
 
 | İşlem                                                    | Yetki                                                            |
 | -------------------------------------------------------- | ---------------------------------------------------------------- |
-| Uygulama hesabı açma/kapatma, dönem/rol verme            | Aktif uygulama admini (kolaylaştırıcı)                           |
+| Uygulama hesabı açma/kapatma, dönem/rol verme            | Aktif uygulama admini (kolaylaştırıcı); dönemde tek kolaylaştırıcı |
 | Authentication giriş hesabı oluşturma                    | Firebase panelinde yetkili proje yöneticisi                      |
 | Yeni dönem, liste yükleme, yedekleme/geri yükleme, arşiv | Uygulama admini                                                  |
 | Öneri                                                    | Aktif dönemin bütün aktif kurul üyeleri; yedek dahil             |
 | Yürütücü/görev atama                                     | Kolaylaştırıcı ve kolaylaştırıcı yardımcıları (m.12)             |
 | Plan ve gerçekleşen işler                                | Yürütücü, kolaylaştırıcı veya yardımcıları                       |
 | Görev tamamlama                                          | Yalnız görevin sorumlusu; açıklama zorunlu                       |
+| Görev iptali/devri                                       | Kolaylaştırıcı ve yardımcıları; gerekçe ve değişmez geçmişle     |
 | Çalışma güncellemesi, yoklama                            | Aktif kurul üyeleri                                              |
-| Bütçe                                                    | Sayman                                                           |
+| Bütçe                                                    | Sayman; kapanıştan sonra yalnız gerçekleşen bütçe, dönem sonuna dek |
+| Yoklama değişiklik geçmişi                               | İşareti değiştiren üye aynı işlemde yazar; kimse değiştiremez    |
+| Karar defteri                                            | Yazman ve kolaylaştırıcı girer/düzeltir; silme yok, düzeltme geçmişli |
 | Rapor metni                                              | Yazman                                                           |
 | Kapanış                                                  | Yürütücü, kolaylaştırıcı veya yardımcıları; bütünlük koşullarıyla |
 | Bütün dönem kayıtlarını okuma                            | Kurul üyeleri ve GBSŞYKÜ                                         |

@@ -195,3 +195,56 @@ test('GBSŞYKÜ her şeyi görür ama etkinlik kayıtlarını değiştiremez; mo
     fullPage: true,
   });
 });
+
+test('görev gerekçeyle devredilir ve iptal edilir; yoklama değişikliği geçmişte görünür', async ({
+  page,
+}) => {
+  await demoRole(page, 'demo-assistant');
+  await openSample(page);
+  await page.getByLabel('Görevin yeni sorumlusu').selectOption({ label: 'Devret: Duru Örnek' });
+  await page.getByLabel('Değişiklik gerekçesi').fill('Yedek üye izinde');
+  await page.getByRole('button', { name: 'Uygula', exact: true }).click();
+  await expect(page.getByText('Görev devredildi.', { exact: true })).toBeVisible();
+  await expect(page.getByText(/devretti · Gerekçe: Yedek üye izinde/)).toBeVisible();
+  await page.getByLabel('Değişiklik gerekçesi').fill('Etkinlik ertelendi');
+  await page.getByRole('button', { name: 'Uygula', exact: true }).click();
+  await expect(page.getByText('Görev iptal edildi.', { exact: true })).toBeVisible();
+  await expect(page.getByText('İptal edildi', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Katılım', exact: true }).click();
+  const row = page.getByRole('group', { name: 'ORNEK-001 katılımı' });
+  await row.getByRole('button', { name: 'Katıldı', exact: true }).click();
+  await expect(page.getByText('Katılım kaydedildi.', { exact: true })).toBeVisible();
+  await row.getByRole('button', { name: 'Katılmadı', exact: true }).click();
+  await expect(
+    page.getByRole('list', { name: 'Yoklama değişiklik geçmişi' }).getByText(/Katıldı → Katılmadı/),
+  ).toBeVisible();
+});
+
+test('karar defteri: yazman sıra numarasıyla girer, düzeltme geçmişi kalır; GBSŞYKÜ yalnız okur', async ({
+  page,
+}) => {
+  await demoRole(page, 'demo-secretary');
+  await navigate(page, 'Karar defteri');
+  await page.getByLabel('Karar metni').fill('Tanışma buluşması 1 Ekim’de yapılacak.');
+  await page.getByLabel('İlgili etkinlik (isteğe bağlı)').selectOption({ index: 1 });
+  await page.getByRole('button', { name: 'Kararı deftere işle' }).click();
+  await expect(page.getByText('Karar deftere işlendi.', { exact: true })).toBeVisible();
+  await page.getByLabel('Karar metni').fill('Bütçe sayman onayıyla kesinleşir.');
+  await page.getByRole('button', { name: 'Kararı deftere işle' }).click();
+  await expect(page.getByRole('heading', { name: /^Karar 2 ·/ })).toBeVisible();
+  await page.getByRole('button', { name: 'Düzelt', exact: true }).first().click();
+  await page.getByLabel('Karar metni').nth(1).fill('Tanışma buluşması 2 Ekim’e alındı.');
+  await page.getByLabel('Gönüllülere duyuruldu').nth(1).check();
+  await page.getByRole('button', { name: 'Düzeltmeyi kaydet' }).click();
+  await expect(
+    page.getByText('Karar düzeltildi; önceki hal geçmişte saklandı.', { exact: true }),
+  ).toBeVisible();
+  await expect(page.getByText('Tanışma buluşması 2 Ekim’e alındı.')).toBeVisible();
+  await page.getByText('Düzeltme geçmişi (1)').click();
+  await expect(page.getByText(/Önceki metin .*1 Ekim’de yapılacak/)).toBeVisible();
+  await demoRole(page, 'demo-branch');
+  await navigate(page, 'Karar defteri');
+  await expect(page.getByRole('heading', { name: /^Karar 1 ·/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Kararı deftere işle' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Düzelt', exact: true })).toHaveCount(0);
+});

@@ -3,6 +3,8 @@ import * as XLSX from 'xlsx';
 import { demoData, demoTerm } from '../src/demo';
 import {
   attendanceSchema,
+  attendanceLogSchema,
+  boardWarnings,
   eventSchema,
   now,
   summary,
@@ -196,5 +198,139 @@ describe('İş akışı ve yedek doğrulama', () => {
     ).toBe('archived');
     await expect(store.restore({ ...backup(), version: 3 }, () => {})).rejects.toThrow();
     vi.unstubAllGlobals();
+  });
+});
+
+describe('Orta önemli bulgular: görev, yoklama geçmişi, karar defteri, kurul', () => {
+  const memory = new Map<string, string>();
+  const demoStore = () => {
+    memory.clear();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => memory.set(k, v),
+      removeItem: (k: string) => memory.delete(k),
+    });
+    return new Store(true);
+  };
+  it('eski görev ve yedeklerde geçmiş alanı boş liste olur; yeni koleksiyonlar isteğe bağlıdır', () => {
+    const old = backup() as { data: Record<string, unknown[]> };
+    old.data.tasks = old.data.tasks.map((t) => {
+      const { history: _h, ...rest } = t as { history: unknown };
+      return rest;
+    });
+    delete old.data.attendanceLog;
+    delete old.data.decisions;
+    delete old.data.decisionRevisions;
+    const b = validateBackup(old);
+    expect(b.data.tasks[0].history).toEqual([]);
+    expect(b.data.decisions).toEqual([]);
+  });
+  it('görev gerekçesiyle devredilir veya iptal edilir; iptal bekleyen sayılmaz', async () => {
+    const store = demoStore();
+    await expect(
+      store.changeTask(
+        demoTerm.id,
+        'davet',
+        { action: 'cancelled', to: '', reason: ' ' },
+        'demo-admin',
+      ),
+    ).rejects.toThrow('Gerekçe');
+    await store.changeTask(
+      demoTerm.id,
+      'davet',
+      { action: 'reassigned', to: 'demo-secretary', reason: 'Yedek üye izinde' },
+      'demo-assistant',
+    );
+    let task = (await store.data(demoTerm.id)).tasks.find((t) => t.id === 'davet')!;
+    expect(task.assignee).toBe('demo-secretary');
+    expect(task.history[0]).toMatchObject({
+      action: 'reassigned',
+      from: 'demo-reserve',
+      by: 'demo-assistant',
+    });
+    await store.changeTask(
+      demoTerm.id,
+      'davet',
+      { action: 'cancelled', to: '', reason: 'Etkinlik ertelendi' },
+      'demo-admin',
+    );
+    const data = await store.data(demoTerm.id);
+    task = data.tasks.find((t) => t.id === 'davet')!;
+    expect(task.status).toBe('cancelled');
+    expect(task.history).toHaveLength(2);
+    expect(summary(data).members.find((m) => m.id === 'demo-secretary')!.assigned).toBe(0);
+    await expect(
+      store.changeTask(
+        demoTerm.id,
+        'davet',
+        { action: 'cancelled', to: '', reason: 'tekrar' },
+        'demo-admin',
+      ),
+    ).rejects.toThrow('devam eden');
+    expect(validateBackup({ ...backup(), data }).data.tasks.length).toBe(data.tasks.length);
+    vi.unstubAllGlobals();
+  });
+  it('yoklama değiştiğinde eski değer geçmişte kalır; aynı değer kayıt üretmez', async () => {
+    const store = demoStore();
+    const d0 = await store.data(demoTerm.id);
+    const event = d0.events.find((e) => e.status === 'planned')!;
+    const scholar = d0.scholars[0].id;
+    await store.mark(demoTerm.id, event.id, scholar, 'Katıldı', 'demo-admin');
+    await store.mark(demoTerm.id, event.id, scholar, 'Katıldı', 'demo-admin');
+    await store.mark(demoTerm.id, event.id, scholar, 'Katılmadı', 'demo-secretary');
+    const d = await store.data(demoTerm.id);
+    expect(d.attendanceLog).toHaveLength(1);
+    expect(d.attendanceLog[0]).toMatchObject({
+      from: 'Katıldı',
+      to: 'Katılmadı',
+      author: 'demo-secretary',
+    });
+    expect(() => attendanceLogSchema.parse({ ...d.attendanceLog[0], to: 'Katıldı' })).toThrow();
+    expect(validateBackup({ ...backup(), data: d }).data.attendanceLog).toHaveLength(1);
+    await store.removeScholar(demoTerm.id, scholar);
+    expect((await store.data(demoTerm.id)).attendanceLog).toHaveLength(0);
+    vi.unstubAllGlobals();
+  });
+  it('karar defteri sıra numarası verir, düzeltmede önceki hali saklar', async () => {
+    const store = demoStore();
+    const fields = {
+      date: '2026-10-01',
+      text: 'Tanışma buluşması yapılacak.',
+      eventId: '',
+      submittedToBoard: false,
+      announced: false,
+    };
+    const k1 = await store.addDecision(demoTerm.id, fields, 'demo-secretary');
+    const k2 = await store.addDecision(
+      demoTerm.id,
+      { ...fields, text: 'İkinci karar' },
+      'demo-admin',
+    );
+    expect([k1.number, k2.number, k2.id]).toEqual([1, 2, 'k2']);
+    await store.editDecision(
+      demoTerm.id,
+      'k1',
+      { ...fields, text: 'Düzeltilmiş', announced: true },
+      'demo-secretary',
+    );
+    const d = await store.data(demoTerm.id);
+    const k1b = d.decisions.find((x) => x.id === 'k1')!;
+    expect(k1b).toMatchObject({ text: 'Düzeltilmiş', announced: true, number: 1 });
+    expect(d.decisionRevisions).toHaveLength(1);
+    expect(d.decisionRevisions[0].previous.text).toBe('Tanışma buluşması yapılacak.');
+    expect(k1b.lastRevision).toBe(d.decisionRevisions[0].id);
+    validateBackup({ ...backup(), data: d });
+    expect(() =>
+      validateBackup({
+        ...backup(),
+        data: { ...d, decisions: d.decisions.filter((x) => x.id !== 'k1') },
+      }),
+    ).toThrow('sıra numarası');
+    vi.unstubAllGlobals();
+  });
+  it('kurul yapısı için yalnız uyarı üretir', () => {
+    const members = demoData().members;
+    expect(boardWarnings(members).join(' ')).toMatch(/yönetmelik 2 kişi öngörür/);
+    expect(boardWarnings(members).some((w) => w.startsWith('Kolaylaştırıcı:'))).toBe(false);
   });
 });

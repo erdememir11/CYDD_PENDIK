@@ -112,14 +112,27 @@ service cloud.firestore {
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','purpose','date','month','location','workPlan','expected','status','performedWork']) && request.resource.data.status in ['proposed','planned'] && planner(t,e) && (request.resource.data.status != 'planned' || (ident(request.resource.data.executor) && nonempty(request.resource.data.purpose,5000) && nonempty(request.resource.data.location,300) && nonempty(request.resource.data.workPlan,5000)))) ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plannedBudget','actualBudget','budgetNote']) && role(t,'treasurer')) || closeEvent()
         );
+        // Sayman, kapanan etkinliğin gerçekleşen bütçesini dönem bitene (arşivlenene) kadar düzeltebilir.
+        allow update: if resource.data.status == 'closed' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['actualBudget','budgetNote']) && validEvent() && role(t,'treasurer');
         allow delete: if false;
       }
       match /tasks/{taskId} {
         allow get: if canRead(t);
         allow list: if canRead(t) && request.query.limit <= 100;
-        function validTask() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','assignee','description','status','completion','createdBy','createdAt','completedAt']) && d.id == taskId && ident(taskId) && ident(d.eventId) && ident(d.assignee) && nonempty(d.description,160) && d.status in ['assigned','completed'] && str(d.completion,1500) && ident(d.createdBy) && stamp(d.createdAt) && (d.status == 'assigned' ? (d.completion == '' && d.completedAt == '') : (nonempty(d.completion,1500) && stamp(d.completedAt))); }
+        function validTask() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','assignee','description','status','completion','createdBy','createdAt','completedAt','history']) && d.id == taskId && ident(taskId) && ident(d.eventId) && ident(d.assignee) && nonempty(d.description,160) && d.status in ['assigned','completed','cancelled'] && str(d.completion,1500) && ident(d.createdBy) && stamp(d.createdAt) && d.get('history', []) is list && d.get('history', []).size() <= 50 && (d.status == 'completed' ? (nonempty(d.completion,1500) && stamp(d.completedAt)) : (d.completion == '' && d.completedAt == '')); }
+        // Yönetmelik m.12: görev iptali/devri kolaylaştırıcı ve yardımcılarınca, gerekçeyle ve geçmişe eklenerek yapılır.
+        function changeTask() {
+          let d = request.resource.data;
+          let before = resource.data.get('history', []);
+          let h = d.history;
+          let last = h[h.size() - 1];
+          return coordinator(t) && eventOpen(t,resource.data.eventId) && resource.data.status == 'assigned' && d.diff(resource.data).affectedKeys().hasOnly(['status','assignee','history']) && h.size() == before.size() + 1 && (before.size() == 0 || h[0:before.size()] == before) && last.keys().hasOnly(['action','by','at','from','to','reason']) && last.by == request.auth.uid && stamp(last.at) && last.from == resource.data.assignee && nonempty(last.reason,500) && (
+            (last.action == 'cancelled' && d.status == 'cancelled' && d.assignee == resource.data.assignee && last.to == '') ||
+            (last.action == 'reassigned' && d.status == 'assigned' && d.assignee != resource.data.assignee && last.to == d.assignee && memberTarget(t,d.assignee)));
+        }
         allow create: if validTask() && (restoring(t) || (coordinator(t) && eventOpen(t,request.resource.data.eventId) && memberTarget(t,request.resource.data.assignee) && request.resource.data.status == 'assigned' && request.resource.data.createdBy == request.auth.uid));
         allow update: if validTask() && activeBoard(t) && eventOpen(t,resource.data.eventId) && resource.data.assignee == request.auth.uid && resource.data.status == 'assigned' && request.resource.data.status == 'completed' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','completion','completedAt']);
+        allow update: if validTask() && request.resource.data.history is list && changeTask();
         allow delete: if false;
       }
       match /updates/{u} {
@@ -143,9 +156,50 @@ service cloud.firestore {
           return activeBoard(t) && oldEvent.status == 'planned' && d.author == request.auth.uid && exists(/databases/$(database)/documents/terms/$(t)/scholars/$(d.scholarId)) && nextEvent.lastMarkedScholar == d.scholarId && nextEvent.markedCount == oldEvent.markedCount + (had ? 0 : 1) && nextEvent.presentCount == oldEvent.presentCount + (d.value == 'Katıldı' ? 1 : 0) - (wasPresent ? 1 : 0);
         }
         allow create: if validAttendance() && (restoring(t) || mark());
-        allow update: if validAttendance() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['value','author','updatedAt']) && mark();
+        // Değer değişiyorsa eski değer aynı işlemde yoklama geçmişine yazılmış olmalı.
+        function changeLogged() {
+          let d = request.resource.data;
+          let log = getAfter(/databases/$(database)/documents/terms/$(t)/attendanceLog/$(a + '_' + d.updatedAt.replace('[^0-9]', ''))).data;
+          return d.value == resource.data.value || (log.from == resource.data.value && log.to == d.value && log.author == request.auth.uid);
+        }
+        allow update: if validAttendance() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['value','author','updatedAt']) && mark() && changeLogged();
         // Silme yalnız KVKK talebiyle ve etkinlik sayacı aynı işlemde düşürülerek yapılır.
         allow delete: if eraser(t) && term(t).status != 'restoring' && getAfter(/databases/$(database)/documents/terms/$(t)/events/$(resource.data.eventId)).data.lastMarkedScholar == resource.data.scholarId && getAfter(/databases/$(database)/documents/terms/$(t)/events/$(resource.data.eventId)).data.markedCount == event(t, resource.data.eventId).markedCount - 1;
+      }
+      // Yoklama değişiklik geçmişi: işaret değiştiğinde eski ve yeni değer aynı işlemde kaydedilir.
+      match /attendanceLog/{l} {
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
+        function validLog() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','scholarId','from','to','author','at']) && d.id == l && ident(l) && ident(d.eventId) && ident(d.scholarId) && d.from in ['Katıldı','Katılmadı'] && d.to in ['Katıldı','Katılmadı'] && d.from != d.to && ident(d.author) && stamp(d.at); }
+        function logged() {
+          let d = request.resource.data;
+          let p = /databases/$(database)/documents/terms/$(t)/attendance/$(d.eventId + '_' + d.scholarId);
+          return activeBoard(t) && d.author == request.auth.uid && exists(p) && get(p).data.value == d.from && getAfter(p).data.value == d.to && getAfter(p).data.updatedAt == d.at;
+        }
+        allow create: if validLog() && (restoring(t) || logged());
+        allow update: if false;
+        allow delete: if eraser(t) && term(t).status != 'restoring';
+      }
+      // Yönetmelik m.12 ve m.31: karar defteri. Sıra numarası boşluksuz artar; düzeltmede eski hali saklanır.
+      function scribe(t) { return role(t,'secretary') || role(t,'facilitator'); }
+      match /decisions/{k} {
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
+        function validDecision() { let d = request.resource.data; return d.keys().hasOnly(['id','number','date','text','eventId','submittedToBoard','announced','author','createdAt','updatedBy','updatedAt','lastRevision']) && d.id == k && d.number is int && d.number >= 1 && d.number <= 100000 && k == 'k' + string(d.number) && d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') && nonempty(d.text,5000) && str(d.eventId,120) && (d.eventId == '' || exists(/databases/$(database)/documents/terms/$(t)/events/$(d.eventId))) && d.submittedToBoard is bool && d.announced is bool && ident(d.author) && stamp(d.createdAt) && ident(d.updatedBy) && stamp(d.updatedAt) && str(d.lastRevision,120); }
+        allow create: if validDecision() && (restoring(t) || (scribe(t) && request.resource.data.author == request.auth.uid && request.resource.data.updatedBy == request.auth.uid && request.resource.data.createdAt == request.resource.data.updatedAt && request.resource.data.lastRevision == '' && (request.resource.data.number == 1 || exists(/databases/$(database)/documents/terms/$(t)/decisions/$('k' + string(request.resource.data.number - 1))))));
+        allow update: if validDecision() && scribe(t) && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['date','text','eventId','submittedToBoard','announced','updatedBy','updatedAt','lastRevision']) && request.resource.data.updatedBy == request.auth.uid && ident(request.resource.data.lastRevision) && request.resource.data.lastRevision != resource.data.lastRevision && !exists(/databases/$(database)/documents/terms/$(t)/decisionRevisions/$(request.resource.data.lastRevision)) && getAfter(/databases/$(database)/documents/terms/$(t)/decisionRevisions/$(request.resource.data.lastRevision)).data.decisionId == k;
+        allow delete: if false;
+      }
+      match /decisionRevisions/{r} {
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
+        function revised() {
+          let d = request.resource.data;
+          let old = get(/databases/$(database)/documents/terms/$(t)/decisions/$(d.decisionId)).data;
+          return scribe(t) && d.editor == request.auth.uid && getAfter(/databases/$(database)/documents/terms/$(t)/decisions/$(d.decisionId)).data.lastRevision == r && d.previous == {'date': old.date, 'text': old.text, 'eventId': old.eventId, 'submittedToBoard': old.submittedToBoard, 'announced': old.announced};
+        }
+        allow create: if request.resource.data.keys().hasOnly(['id','decisionId','previous','editor','at']) && request.resource.data.id == r && ident(r) && ident(request.resource.data.decisionId) && ident(request.resource.data.editor) && stamp(request.resource.data.at) && (restoring(t) || revised());
+        allow update, delete: if false;
       }
       match /reports/{r} {
         allow get: if canRead(t);

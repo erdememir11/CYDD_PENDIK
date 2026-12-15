@@ -57,6 +57,7 @@ export function Badge({ value }: { value: string }) {
     closed: 'Tamamlandı',
     assigned: 'Devam ediyor',
     completed: 'Tamamlandı',
+    cancelled: 'İptal edildi',
     active: 'Aktif dönem',
     archived: 'Arşiv',
     restoring: 'Aktarım tamamlanmadı',

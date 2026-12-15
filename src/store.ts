@@ -22,7 +22,12 @@ import {
   validateBackup,
   type Account,
   type Attendance,
+  type AttendanceLog,
   type Backup,
+  type Decision,
+  type DecisionRevision,
+  type Task,
+  type TaskChange,
   type CollectionName,
   type Collections,
   type PeriodData,
@@ -52,9 +57,15 @@ export class Store {
   }
   private local(): DemoState {
     const raw = localStorage.getItem(DEMO_KEY);
-    return raw
+    const state: DemoState = raw
       ? JSON.parse(raw)
       : { accounts: demoAccounts(), terms: [demoTerm], data: { [demoTerm.id]: demoData() } };
+    // Eski demo verisinde sonradan eklenen koleksiyonlar ve görev geçmişi bulunmayabilir.
+    for (const id of Object.keys(state.data)) {
+      state.data[id] = { ...emptyData(), ...state.data[id] };
+      state.data[id].tasks = state.data[id].tasks.map((t) => ({ ...t, history: t.history ?? [] }));
+    }
+    return state;
   }
   private save(s: DemoState) {
     localStorage.setItem(DEMO_KEY, JSON.stringify(s));
@@ -124,6 +135,8 @@ export class Store {
     );
     // Eski sürümde bursiyer kayıtlarında ad soyad bulunabilir; uygulamaya yalnız numara alınır.
     data.scholars = data.scholars.map(({ id, code }) => ({ id, code }));
+    // Geçmiş alanı eklenmeden önce oluşturulan görevler.
+    data.tasks = data.tasks.map((t) => ({ ...t, history: t.history ?? [] }));
     this.cache.set(termId, data);
     return structuredClone(data);
   }
@@ -305,6 +318,8 @@ export class Store {
       author: actor,
       updatedAt: now(),
     };
+    // Geçmiş kaydının kimliği zamandan türetilir; sunucu kuralı aynı işlemde bu kaydı arar.
+    const logId = `${attendance.id}_${attendance.updatedAt.replace(/\D/g, '')}`;
     if (this.demo) {
       const s = this.local();
       const t = s.terms.find((t) => t.id === termId)!;
@@ -312,6 +327,19 @@ export class Store {
         e = d.events.find((e) => e.id === eventId)!;
       if (e.status === 'closed' || t.status !== 'active') throw new Error('Bu kayıt salt okunur.');
       const previous = d.attendance.find((a) => a.id === attendance.id);
+      if (previous && previous.value !== value)
+        d.attendanceLog = [
+          ...d.attendanceLog,
+          {
+            id: logId,
+            eventId,
+            scholarId,
+            from: previous.value,
+            to: value,
+            author: actor,
+            at: attendance.updatedAt,
+          },
+        ];
       if (!previous) e.markedCount++;
       e.presentCount += (value === 'Katıldı' ? 1 : 0) - (previous?.value === 'Katıldı' ? 1 : 0);
       e.lastMarkedScholar = scholarId;
@@ -320,6 +348,7 @@ export class Store {
       return;
     }
     if (!db) throw new Error('Bağlantı yok.');
+    let log: AttendanceLog | null = null;
     const updated = await runTransaction(db, async (tx) => {
       const eventRef = this.ref(`terms/${termId}/events/${eventId}`),
         aRef = this.ref(`terms/${termId}/attendance/${attendance.id}`);
@@ -327,6 +356,20 @@ export class Store {
         a = await tx.get(aRef);
       if (e.data()?.status === 'closed') throw new Error('Etkinlik kapalı.');
       tx.set(aRef, attendance);
+      log = null;
+      if (a.exists() && a.data().value !== value) {
+        // Değişen işaretin eski hali ayrı kayıtta kalır (kim, ne zaman, neyden neye).
+        log = {
+          id: logId,
+          eventId,
+          scholarId,
+          from: a.data().value,
+          to: value,
+          author: actor,
+          at: attendance.updatedAt,
+        };
+        tx.set(this.ref(`terms/${termId}/attendanceLog/${log.id}`), log);
+      }
       const counters = {
         markedCount: e.data()!.markedCount + (a.exists() ? 0 : 1),
         presentCount:
@@ -340,6 +383,127 @@ export class Store {
     });
     this.cacheRow(termId, 'events', updated);
     this.cacheRow(termId, 'attendance', attendance);
+    if (log) this.cacheRow(termId, 'attendanceLog', log);
+  }
+  /** Görevi gerekçesiyle iptal eder ya da başka üyeye devreder; değişiklik görev geçmişine eklenir. */
+  async changeTask(
+    termId: string,
+    taskId: string,
+    change: { action: TaskChange['action']; to: string; reason: string },
+    actor: string,
+  ) {
+    const apply = (task: Task): Task => {
+      if (task.status !== 'assigned') throw new Error('Yalnız devam eden görev değiştirilebilir.');
+      const entry: TaskChange = {
+        action: change.action,
+        by: actor,
+        at: now(),
+        from: task.assignee,
+        to: change.action === 'reassigned' ? change.to : '',
+        reason: change.reason.trim(),
+      };
+      if (!entry.reason) throw new Error('Gerekçe zorunlu.');
+      if (change.action === 'reassigned' && (!change.to || change.to === task.assignee))
+        throw new Error('Görevi devretmek için başka bir üye seçin.');
+      return {
+        ...task,
+        status: change.action === 'cancelled' ? 'cancelled' : 'assigned',
+        assignee: change.action === 'reassigned' ? change.to : task.assignee,
+        history: [...(task.history ?? []), entry],
+      };
+    };
+    if (this.demo) {
+      const s = this.local();
+      const tasks = s.data[termId].tasks;
+      const i = tasks.findIndex((t) => t.id === taskId);
+      if (i < 0) throw new Error('Görev bulunamadı.');
+      tasks[i] = apply(tasks[i]);
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    const updated = await runTransaction(db, async (tx) => {
+      const ref = this.ref(`terms/${termId}/tasks/${taskId}`);
+      const current = await tx.get(ref);
+      if (!current.exists()) throw new Error('Görev bulunamadı.');
+      const stored = current.data() as Task;
+      const next = apply({ ...stored, history: stored.history ?? [] });
+      tx.update(ref, { status: next.status, assignee: next.assignee, history: next.history });
+      return next;
+    });
+    this.cacheRow(termId, 'tasks', updated);
+  }
+  /** Karar defterine sıradaki numarayla yeni karar ekler. */
+  async addDecision(
+    termId: string,
+    fields: Pick<Decision, 'date' | 'text' | 'eventId' | 'submittedToBoard' | 'announced'>,
+    actor: string,
+  ): Promise<Decision> {
+    const existing = (await this.data(termId, !this.demo)).decisions;
+    const number = existing.reduce((n, d) => Math.max(n, d.number), 0) + 1;
+    const at = now();
+    const decision: Decision = {
+      id: `k${number}`,
+      number,
+      ...fields,
+      author: actor,
+      createdAt: at,
+      updatedBy: actor,
+      updatedAt: at,
+      lastRevision: '',
+    };
+    await this.add(termId, 'decisions', decision);
+    return decision;
+  }
+  /** Kararı düzeltir; önceki hali düzeltme geçmişinde silinmeden kalır. */
+  async editDecision(
+    termId: string,
+    decisionId: string,
+    fields: Pick<Decision, 'date' | 'text' | 'eventId' | 'submittedToBoard' | 'announced'>,
+    actor: string,
+  ) {
+    const revisionId = uid(),
+      at = now();
+    const build = (current: Decision) => {
+      const revision: DecisionRevision = {
+        id: revisionId,
+        decisionId,
+        previous: {
+          date: current.date,
+          text: current.text,
+          eventId: current.eventId,
+          submittedToBoard: current.submittedToBoard,
+          announced: current.announced,
+        },
+        editor: actor,
+        at,
+      };
+      const changes = { ...fields, updatedBy: actor, updatedAt: at, lastRevision: revisionId };
+      return { revision, changes, next: { ...current, ...changes } as Decision };
+    };
+    if (this.demo) {
+      const s = this.local();
+      const d = s.data[termId];
+      const i = d.decisions.findIndex((x) => x.id === decisionId);
+      if (i < 0) throw new Error('Karar bulunamadı.');
+      const { revision, next } = build(d.decisions[i]);
+      d.decisions[i] = next;
+      d.decisionRevisions = [...d.decisionRevisions, revision];
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    const result = await runTransaction(db, async (tx) => {
+      const ref = this.ref(`terms/${termId}/decisions/${decisionId}`);
+      const current = await tx.get(ref);
+      if (!current.exists()) throw new Error('Karar bulunamadı.');
+      const built = build(current.data() as Decision);
+      tx.set(this.ref(`terms/${termId}/decisionRevisions/${revisionId}`), built.revision);
+      tx.update(ref, built.changes);
+      return built;
+    });
+    this.cacheRow(termId, 'decisionRevisions', result.revision);
+    this.cacheRow(termId, 'decisions', result.next);
   }
   async close(termId: string, eventId: string) {
     if (this.demo) {
@@ -371,6 +535,7 @@ export class Store {
         e.lastMarkedScholar = scholarId;
       }
       d.attendance = d.attendance.filter((a) => a.scholarId !== scholarId);
+      d.attendanceLog = d.attendanceLog.filter((l) => l.scholarId !== scholarId);
       d.scholars = d.scholars.filter((r) => r.id !== scholarId);
       t.scholarCount--;
       t.lastScholar = scholarId;
@@ -401,6 +566,16 @@ export class Store {
         this.uncacheRow(termId, 'attendance', `${event.id}_${scholarId}`);
       }
       progress(++done);
+    }
+    // Yoklama değişiklik geçmişindeki bu kişiye ait satırlar da silinir.
+    const logs = await this.pageAll<AttendanceLog>(`terms/${termId}/attendanceLog`, [
+      where('scholarId', '==', scholarId),
+    ]);
+    for (const log of logs) {
+      await runTransaction(db, async (tx) => {
+        tx.delete(this.ref(`terms/${termId}/attendanceLog/${log.id}`));
+      });
+      this.uncacheRow(termId, 'attendanceLog', log.id);
     }
     await runTransaction(db, async (tx) => {
       const termRef = this.ref(`terms/${termId}`),

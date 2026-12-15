@@ -9,6 +9,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  boardWarnings,
   formatDate,
   isSupervisor,
   retentionEnd,
@@ -449,16 +450,23 @@ export function Administration({ ws, accounts }: { ws: Workspace; accounts: Acco
           onSubmit={async (e) => {
             const f = formValues(e);
             const selected = accounts.find((a) => a.id === value(f, 'member'))!;
-            await run(
-              () =>
-                store.assignMember(term.id, {
-                  id: selected.id,
-                  name: selected.name,
-                  role: value(f, 'role') as Role,
-                  active: true,
-                }),
-              'Dönem rolü kaydedildi.',
-            );
+            const role = value(f, 'role') as Role;
+            await run(async () => {
+              // Yönetmelik m.11: kurulda tek kolaylaştırıcı bulunur.
+              const other = data.members.find(
+                (m) => m.active && m.role === 'facilitator' && m.id !== selected.id,
+              );
+              if (role === 'facilitator' && other)
+                throw new Error(
+                  `Bu dönemin kolaylaştırıcısı ${other.name}. Önce onun rolünü değiştirin ya da erişimini kapatın.`,
+                );
+              await store.assignMember(term.id, {
+                id: selected.id,
+                name: selected.name,
+                role,
+                active: true,
+              });
+            }, 'Dönem rolü kaydedildi.');
           }}
         >
           <Field label="Hesap">
@@ -486,6 +494,17 @@ export function Administration({ ws, accounts }: { ws: Workspace; accounts: Acco
           </Field>
           <button className="button secondary">Dönem rolünü kaydet</button>
         </form>
+        {boardWarnings(data.members).length > 0 && (
+          <div className="notice separated" role="status">
+            <strong>Yönetmelik m.11 kurul yapısı:</strong>
+            <ul>
+              {boardWarnings(data.members).map((w) => (
+                <li key={w}>{w}</li>
+              ))}
+            </ul>
+            Büyük şubelerde kurul genişletilebilir; bu yalnız bir hatırlatmadır.
+          </div>
+        )}
         <div className="table-wrap separated">
           <table>
             <thead>
