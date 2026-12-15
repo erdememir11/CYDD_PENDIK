@@ -39,14 +39,16 @@ export class Store {
     this.cache.clear();
   }
   private cacheRow<K extends CollectionName>(termId: string, key: K, row: Collections[K]) {
-    for (const scope of ['full', 'branch']) {
-      const data = this.cache.get(`${termId}:${scope}`);
-      if (data && (scope === 'full' || !['scholars', 'attendance', 'updates'].includes(key)))
-        (data[key] as Collections[K][]) = [
-          ...data[key].filter((item) => item.id !== row.id),
-          row,
-        ] as Collections[K][];
-    }
+    const data = this.cache.get(termId);
+    if (data)
+      (data[key] as Collections[K][]) = [
+        ...data[key].filter((item) => item.id !== row.id),
+        row,
+      ] as Collections[K][];
+  }
+  private uncacheRow(termId: string, key: CollectionName, id: string) {
+    const data = this.cache.get(termId);
+    if (data) (data[key] as { id: string }[]) = data[key].filter((item) => item.id !== id);
   }
   private local(): DemoState {
     const raw = localStorage.getItem(DEMO_KEY);
@@ -111,27 +113,18 @@ export class Store {
     );
     return rows.filter((t): t is Term => t !== null);
   }
-  async data(termId: string, branch = false, fresh = false): Promise<PeriodData> {
-    if (this.demo) {
-      const data = structuredClone(this.local().data[termId] ?? emptyData());
-      if (branch) {
-        data.scholars = [];
-        data.attendance = [];
-        data.updates = [];
-      }
-      return data;
-    }
-    const cacheKey = `${termId}:${branch ? 'branch' : 'full'}`;
-    if (!fresh && this.cache.has(cacheKey)) return structuredClone(this.cache.get(cacheKey)!);
+  async data(termId: string, fresh = false): Promise<PeriodData> {
+    if (this.demo) return structuredClone(this.local().data[termId] ?? emptyData());
+    if (!fresh && this.cache.has(termId)) return structuredClone(this.cache.get(termId)!);
     const data = emptyData();
     await Promise.all(
-      collectionNames
-        .filter((k) => !branch || !['scholars', 'attendance', 'updates'].includes(k))
-        .map(async (k) => {
-          (data[k] as unknown[]) = await this.pageAll(`terms/${termId}/${k}`);
-        }),
+      collectionNames.map(async (k) => {
+        (data[k] as unknown[]) = await this.pageAll(`terms/${termId}/${k}`);
+      }),
     );
-    this.cache.set(cacheKey, data);
+    // Eski sürümde bursiyer kayıtlarında ad soyad bulunabilir; uygulamaya yalnız numara alınır.
+    data.scholars = data.scholars.map(({ id, code }) => ({ id, code }));
+    this.cache.set(termId, data);
     return structuredClone(data);
   }
   async monthEvents(termId: string, month: string) {
@@ -264,7 +257,7 @@ export class Store {
         if (this.demo) {
           const s = this.local();
           const t = s.terms.find((t) => t.id === termId)!;
-          if (t.rosterLocked) throw new Error('Liste sabitlenmiş; bu döneme bursiyer eklenemez.');
+          if (t.status !== 'active') throw new Error('Arşiv döneme bursiyer eklenemez.');
           if (
             !s.data[termId].scholars.some(
               (r) => r.code.toLocaleLowerCase('tr-TR') === scholar.code.toLocaleLowerCase('tr-TR'),
@@ -282,8 +275,7 @@ export class Store {
               scholarRef = this.ref(`terms/${termId}/scholars/${scholar.id}`);
             const t = await tx.get(termRef),
               existing = await tx.get(scholarRef);
-            if (t.data()?.rosterLocked)
-              throw new Error('Liste sabitlenmiş; bu döneme bursiyer eklenemez.');
+            if (t.data()?.status !== 'active') throw new Error('Arşiv döneme bursiyer eklenemez.');
             if (existing.exists()) return;
             tx.set(scholarRef, scholar);
             tx.update(termRef, {
@@ -324,20 +316,16 @@ export class Store {
       e.presentCount += (value === 'Katıldı' ? 1 : 0) - (previous?.value === 'Katıldı' ? 1 : 0);
       e.lastMarkedScholar = scholarId;
       d.attendance = [...d.attendance.filter((a) => a.id !== attendance.id), attendance];
-      t.rosterLocked = true;
       this.save(s);
       return;
     }
     if (!db) throw new Error('Bağlantı yok.');
     const updated = await runTransaction(db, async (tx) => {
-      const termRef = this.ref(`terms/${termId}`),
-        eventRef = this.ref(`terms/${termId}/events/${eventId}`),
+      const eventRef = this.ref(`terms/${termId}/events/${eventId}`),
         aRef = this.ref(`terms/${termId}/attendance/${attendance.id}`);
-      const t = await tx.get(termRef),
-        e = await tx.get(eventRef),
+      const e = await tx.get(eventRef),
         a = await tx.get(aRef);
       if (e.data()?.status === 'closed') throw new Error('Etkinlik kapalı.');
-      if (!t.data()?.rosterLocked) tx.update(termRef, { rosterLocked: true });
       tx.set(aRef, attendance);
       const counters = {
         markedCount: e.data()!.markedCount + (a.exists() ? 0 : 1),
@@ -358,12 +346,7 @@ export class Store {
       const s = this.local(),
         t = s.terms.find((t) => t.id === termId)!,
         e = s.data[termId].events.find((e) => e.id === eventId)!;
-      if (
-        !t.rosterLocked ||
-        e.markedCount !== t.scholarCount ||
-        !e.performedWork.trim() ||
-        e.status !== 'planned'
-      )
+      if (e.markedCount !== t.scholarCount || !e.performedWork.trim() || e.status !== 'planned')
         throw new Error('Planı, gerçekleşen işleri ve bütün katılım kayıtlarını tamamlayın.');
       e.status = 'closed';
       this.save(s);
@@ -371,16 +354,91 @@ export class Store {
     }
     await this.patch(termId, 'events', eventId, { status: 'closed' });
   }
+  /**
+   * KVKK silme talebi: bursiyeri ve bütün katılım kayıtlarını siler, etkinlik sayaçlarını düzeltir.
+   * Her etkinlik ayrı bir işlemdir; kesintide aynı çağrı kaldığı yerden devam eder.
+   */
+  async removeScholar(termId: string, scholarId: string, progress: (n: number) => void = () => {}) {
+    if (this.demo) {
+      const s = this.local();
+      const t = s.terms.find((t) => t.id === termId)!,
+        d = s.data[termId];
+      if (!d.scholars.some((r) => r.id === scholarId)) throw new Error('Bursiyer bulunamadı.');
+      for (const a of d.attendance.filter((a) => a.scholarId === scholarId)) {
+        const e = d.events.find((e) => e.id === a.eventId)!;
+        e.markedCount--;
+        if (a.value === 'Katıldı') e.presentCount--;
+        e.lastMarkedScholar = scholarId;
+      }
+      d.attendance = d.attendance.filter((a) => a.scholarId !== scholarId);
+      d.scholars = d.scholars.filter((r) => r.id !== scholarId);
+      t.scholarCount--;
+      t.lastScholar = scholarId;
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    const events = await this.pageAll<Collections['events']>(`terms/${termId}/events`);
+    let done = 0;
+    for (const event of events) {
+      const aRef = this.ref(`terms/${termId}/attendance/${event.id}_${scholarId}`),
+        eRef = this.ref(`terms/${termId}/events/${event.id}`);
+      const updated = await runTransaction(db, async (tx) => {
+        const a = await tx.get(aRef);
+        if (!a.exists()) return null;
+        const e = await tx.get(eRef);
+        const counters = {
+          markedCount: e.data()!.markedCount - 1,
+          presentCount: e.data()!.presentCount - (a.data().value === 'Katıldı' ? 1 : 0),
+          lastMarkedScholar: scholarId,
+        };
+        tx.delete(aRef);
+        tx.update(eRef, counters);
+        return { ...e.data(), ...counters } as Collections['events'];
+      });
+      if (updated) {
+        this.cacheRow(termId, 'events', updated);
+        this.uncacheRow(termId, 'attendance', `${event.id}_${scholarId}`);
+      }
+      progress(++done);
+    }
+    await runTransaction(db, async (tx) => {
+      const termRef = this.ref(`terms/${termId}`),
+        sRef = this.ref(`terms/${termId}/scholars/${scholarId}`);
+      const t = await tx.get(termRef),
+        sc = await tx.get(sRef);
+      if (!sc.exists()) return;
+      tx.delete(sRef);
+      tx.update(termRef, { scholarCount: t.data()!.scholarCount - 1, lastScholar: scholarId });
+    });
+    this.uncacheRow(termId, 'scholars', scholarId);
+  }
+  /** Kişisel veri içerebilecek bir çalışma güncellemesini siler. */
+  async removeUpdate(termId: string, updateId: string) {
+    if (this.demo) {
+      const s = this.local();
+      s.data[termId].updates = s.data[termId].updates.filter((u) => u.id !== updateId);
+      this.save(s);
+      return;
+    }
+    if (!db) throw new Error('Bağlantı yok.');
+    await runTransaction(db, async (tx) => {
+      const ref = this.ref(`terms/${termId}/updates/${updateId}`);
+      await tx.get(ref);
+      tx.delete(ref);
+    });
+    this.uncacheRow(termId, 'updates', updateId);
+  }
   async export(term: Term): Promise<Backup> {
     const fresh = this.demo
       ? this.local().terms.find((t) => t.id === term.id)!
       : (await this.get<Term>(`terms/${term.id}`))!;
     return validateBackup({
       format: 'cydd-pendik',
-      version: 1,
+      version: 2,
       exportedAt: now(),
       term: fresh,
-      data: await this.data(term.id, false, true),
+      data: await this.data(term.id, true),
     });
   }
   async restore(input: unknown, progress: (n: number) => void): Promise<string> {

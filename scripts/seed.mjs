@@ -9,24 +9,17 @@ if (process.argv.includes('--files')) {
   mkdirSync('examples', { recursive: true });
   const backup = {
     format: 'cydd-pendik',
-    version: 1,
+    version: 2,
     exportedAt: '2026-09-24T12:00:00.000Z',
     term: demoTerm,
     data,
   };
-  writeFileSync('examples/ornek-donem-v1.json', JSON.stringify(backup, null, 2));
-  writeFileSync(
-    'examples/bursiyerler.csv',
-    '\ufeffNumara;Ad Soyad\nORNEK-004;Örnek Bursiyer Dört\nORNEK-005;Örnek Bursiyer Beş\n',
-  );
+  writeFileSync('examples/ornek-donem-v2.json', JSON.stringify(backup, null, 2));
+  writeFileSync('examples/bursiyerler.csv', '\ufeffNumara\nORNEK-004\nORNEK-005\n');
   const workbook = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(
     workbook,
-    XLSX.utils.aoa_to_sheet([
-      ['Bursiyer Numarası', 'Ad Soyad'],
-      ['ORNEK-004', 'Örnek Bursiyer Dört'],
-      ['ORNEK-005', 'Örnek Bursiyer Beş'],
-    ]),
+    XLSX.utils.aoa_to_sheet([['Bursiyer Numarası'], ['ORNEK-004'], ['ORNEK-005']]),
     'Bursiyerler',
   );
   writeFileSync(

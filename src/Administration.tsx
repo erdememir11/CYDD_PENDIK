@@ -1,28 +1,55 @@
 import { useState } from 'react';
-import { Download, Upload, ShieldCheck, Archive, FileSpreadsheet } from 'lucide-react';
-import { roles, validateBackup, type Account, type Backup, type Role } from './domain';
-import { previewImport, readTable, type ImportPreview, type ImportTable } from './importer';
+import {
+  Download,
+  Upload,
+  ShieldCheck,
+  Archive,
+  FileSpreadsheet,
+  UserPlus,
+  Trash2,
+} from 'lucide-react';
+import {
+  formatDate,
+  isSupervisor,
+  retentionEnd,
+  RETENTION_YEARS,
+  roles,
+  validateBackup,
+  type Account,
+  type Backup,
+  type Role,
+} from './domain';
+import {
+  previewImport,
+  readTable,
+  scholarFromCode,
+  type ImportPreview,
+  type ImportTable,
+} from './importer';
 import { downloadJson } from './store';
 import { Badge, Empty, Field, formValues, value, type Workspace } from './ui';
 
 export function Scholars({ ws }: { ws: Workspace }) {
-  const { term, data, account, run, store, busy } = ws;
+  const { term, data, account, role, run, store, busy } = ws;
   const [table, setTable] = useState<ImportTable | null>(null);
-  const [codeColumn, setCodeColumn] = useState(-1),
-    [nameColumn, setNameColumn] = useState(-1);
+  const [codeColumn, setCodeColumn] = useState(-1);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [filename, setFilename] = useState('');
   const [progress, setProgress] = useState(0);
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState('');
   const scholar = data.scholars.find((s) => s.id === selected);
+  const canErase = account.admin || isSupervisor(role);
   return (
     <div className="stack">
       <div className="page-heading">
         <div>
           <div className="eyebrow">DÖNEM LİSTESİ</div>
           <h1>Bursiyerler</h1>
-          <p>Katılım için yalnızca bursiyer numarası ve ad soyad saklanır.</p>
+          <p>
+            Uygulamada yalnızca benzersiz bursiyer numarası saklanır. Numaranın hangi kişiye ait
+            olduğu yalnızca dernek yöneticilerindeki Excel dosyasında bulunur.
+          </p>
         </div>
         <span className="count">{data.scholars.length} kişi</span>
       </div>
@@ -30,159 +57,172 @@ export function Scholars({ ws }: { ws: Workspace }) {
         <section className="card">
           <div className="section-title">
             <h2>
+              <UserPlus size={20} /> Tek kişi ekle
+            </h2>
+          </div>
+          <p className="muted">
+            Listeye dönem içinde istediğiniz zaman yeni bursiyer ekleyebilirsiniz. Açık
+            etkinliklerin kapanabilmesi için yeni kişinin katılımı da işaretlenmelidir.
+          </p>
+          <form
+            className="inline-form"
+            onSubmit={async (e) => {
+              const form = e.currentTarget;
+              const f = formValues(e);
+              const code = value(f, 'code');
+              if (
+                await run(async () => {
+                  if (
+                    data.scholars.some(
+                      (s) => s.code.toLocaleLowerCase('tr-TR') === code.toLocaleLowerCase('tr-TR'),
+                    )
+                  )
+                    throw new Error('Bu numara listede zaten var.');
+                  await store.importScholars(term.id, [await scholarFromCode(code)], () => {});
+                }, 'Bursiyer listeye eklendi.')
+              )
+                form.reset();
+            }}
+          >
+            <input
+              name="code"
+              aria-label="Yeni bursiyer numarası"
+              placeholder="Bursiyer numarası"
+              required
+              maxLength={80}
+              pattern=".*\S.*"
+            />
+            <button className="button secondary" type="submit">
+              <UserPlus size={16} /> Ekle
+            </button>
+          </form>
+        </section>
+      )}
+      {account.admin && term.status === 'active' && (
+        <section className="card">
+          <div className="section-title">
+            <h2>
               <FileSpreadsheet size={20} /> Liste yükle
             </h2>
-            {term.rosterLocked && <Badge value="Liste sabitlendi" />}
           </div>
-          {term.rosterLocked ? (
-            <p className="muted">
-              Bu dönemde yoklama başladı. Etkinliklerin katılım bütünlüğü için listeye yeni kişi
-              eklenemez. Yeni dönem listesini yeni döneme yükleyin.
-            </p>
-          ) : (
-            <>
-              <p className="muted">
-                Mevcut .xlsx veya .csv dosyanızı seçin, iki sütunu eşleştirin ve önizlemeyi kontrol
-                edin. Ham dosya sunucuya gönderilmez. XLSX dosyasında ilk sayfa okunur.
+          <p className="muted">
+            .xlsx veya .csv dosyanızı seçin ve bursiyer numarası sütununu eşleştirin. Yalnızca bu
+            sütun okunup saklanır; dosyadaki ad soyad gibi diğer sütunlar sunucuya gönderilmez. En
+            güvenlisi, yalnızca numara sütununu içeren bir dosya yüklemektir. Daha önce yüklenen
+            numaralar atlanır, bu nedenle listeyi istediğiniz zaman güncelleyebilirsiniz.
+          </p>
+          <input
+            aria-label="Bursiyer listesi dosyası"
+            type="file"
+            accept=".xlsx,.csv"
+            onChange={async (e) => {
+              const file = e.target.files?.[0];
+              if (!file) return;
+              setPreview(null);
+              setTable(null);
+              setProgress(0);
+              await run(async () => {
+                const t = await readTable(file);
+                setTable(t);
+                setFilename(file.name);
+                setCodeColumn(-1);
+              });
+            }}
+          />
+          {table && (
+            <div className="stack separated">
+              <p>
+                <strong>{filename}</strong> · {table.rows.length} satır
               </p>
-              <input
-                aria-label="Bursiyer listesi dosyası"
-                type="file"
-                accept=".xlsx,.csv"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0];
-                  if (!file) return;
-                  setPreview(null);
-                  setTable(null);
-                  setProgress(0);
-                  await run(async () => {
-                    const t = await readTable(file);
-                    setTable(t);
-                    setFilename(file.name);
-                    setCodeColumn(-1);
-                    setNameColumn(-1);
-                  });
-                }}
-              />
-              {table && (
-                <div className="stack separated">
+              <div className="form-grid">
+                <Field label="Bursiyer numarası sütunu">
+                  <select
+                    value={codeColumn}
+                    onChange={(e) => {
+                      setCodeColumn(Number(e.target.value));
+                      setPreview(null);
+                    }}
+                  >
+                    <option value={-1}>Sütun seçin</option>
+                    {table.headers.map((h, i) => (
+                      <option value={i} key={i}>
+                        {h}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
+              </div>
+              <div>
+                <button
+                  className="button secondary"
+                  onClick={() =>
+                    void run(async () => {
+                      setPreview(await previewImport(table, codeColumn, data.scholars));
+                    })
+                  }
+                >
+                  Önizlemeyi hazırla
+                </button>
+              </div>
+            </div>
+          )}
+          {preview && (
+            <div className="stack separated">
+              <div className="notice">
+                {preview.valid.length} yeni kişi · {preview.duplicates} mükerrer atlanacak ·{' '}
+                {preview.errors.length} hatalı satır
+              </div>
+              {preview.errors.length > 0 && (
+                <div className="error-box">
                   <p>
-                    <strong>{filename}</strong> · {table.rows.length} satır
+                    Hatalı satırları dosyada düzeltip yeniden seçin. Hata varken yükleme yapılmaz.
                   </p>
-                  <div className="form-grid">
-                    <Field label="Bursiyer numarası sütunu">
-                      <select
-                        value={codeColumn}
-                        onChange={(e) => {
-                          setCodeColumn(Number(e.target.value));
-                          setPreview(null);
-                        }}
-                      >
-                        <option value={-1}>Sütun seçin</option>
-                        {table.headers.map((h, i) => (
-                          <option value={i} key={i}>
-                            {h}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                    <Field label="Ad soyad sütunu">
-                      <select
-                        value={nameColumn}
-                        onChange={(e) => {
-                          setNameColumn(Number(e.target.value));
-                          setPreview(null);
-                        }}
-                      >
-                        <option value={-1}>Sütun seçin</option>
-                        {table.headers.map((h, i) => (
-                          <option value={i} key={i}>
-                            {h}
-                          </option>
-                        ))}
-                      </select>
-                    </Field>
-                  </div>
-                  <div>
-                    <button
-                      className="button secondary"
-                      onClick={() =>
-                        void run(async () => {
-                          setPreview(
-                            await previewImport(table, codeColumn, nameColumn, data.scholars),
-                          );
-                        })
-                      }
-                    >
-                      Önizlemeyi hazırla
-                    </button>
-                  </div>
-                </div>
-              )}
-              {preview && (
-                <div className="stack separated">
-                  <div className="notice">
-                    {preview.valid.length} yeni kişi · {preview.duplicates} mükerrer atlanacak ·{' '}
-                    {preview.errors.length} hatalı satır
-                  </div>
-                  {preview.errors.length > 0 && (
-                    <div className="error-box">
-                      <p>
-                        Hatalı satırları dosyada düzeltip yeniden seçin. Hata varken yükleme
-                        yapılmaz.
-                      </p>
-                      {preview.errors.slice(0, 10).map((err) => (
-                        <p key={err.row}>
-                          Satır {err.row}: {err.message}
-                        </p>
-                      ))}
-                    </div>
-                  )}
-                  <div className="table-wrap">
-                    <table>
-                      <thead>
-                        <tr>
-                          <th>Numara</th>
-                          <th>Ad soyad</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {preview.valid.slice(0, 10).map((s) => (
-                          <tr key={s.id}>
-                            <td>{s.code}</td>
-                            <td>{s.name}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <small>
-                    Önizlemede ilk 10 yeni kayıt gösterilir. Yalnızca bu iki alan saklanır.
-                  </small>
-                  <div>
-                    <button
-                      className="button"
-                      disabled={busy || !!preview.errors.length || !preview.valid.length}
-                      onClick={() =>
-                        void run(async () => {
-                          await store.importScholars(term.id, preview.valid, setProgress);
-                          setTable(null);
-                          setPreview(null);
-                        }, 'Bursiyer listesi yüklendi.')
-                      }
-                    >
-                      <Upload size={16} /> {preview.valid.length} kişiyi yükle
-                    </button>
-                  </div>
-                  {progress > 0 && (
-                    <p role="status">
-                      {progress} kayıt işlendi. Kesinti olursa aynı dosyayı yeniden
-                      yükleyebilirsiniz; mevcut numaralar atlanır.
+                  {preview.errors.slice(0, 10).map((err) => (
+                    <p key={err.row}>
+                      Satır {err.row}: {err.message}
                     </p>
-                  )}
+                  ))}
                 </div>
               )}
-            </>
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Bursiyer numarası</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {preview.valid.slice(0, 10).map((s) => (
+                      <tr key={s.id}>
+                        <td>{s.code}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <small>Önizlemede ilk 10 yeni numara gösterilir. Yalnızca numara saklanır.</small>
+              <div>
+                <button
+                  className="button"
+                  disabled={busy || !!preview.errors.length || !preview.valid.length}
+                  onClick={() =>
+                    void run(async () => {
+                      await store.importScholars(term.id, preview.valid, setProgress);
+                      setTable(null);
+                      setPreview(null);
+                    }, 'Bursiyer listesi yüklendi.')
+                  }
+                >
+                  <Upload size={16} /> {preview.valid.length} kişiyi yükle
+                </button>
+              </div>
+              {progress > 0 && (
+                <p role="status">
+                  {progress} kayıt işlendi. Kesinti olursa aynı dosyayı yeniden yükleyebilirsiniz;
+                  mevcut numaralar atlanır.
+                </p>
+              )}
+            </div>
           )}
         </section>
       )}
@@ -192,7 +232,7 @@ export function Scholars({ ws }: { ws: Workspace }) {
           <input
             className="search"
             aria-label="Bursiyerlerde ara"
-            placeholder="Ad veya numara ara…"
+            placeholder="Numara ara…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -202,25 +242,23 @@ export function Scholars({ ws }: { ws: Workspace }) {
             <table>
               <thead>
                 <tr>
-                  <th>Ad soyad</th>
-                  <th>Numara</th>
+                  <th>Bursiyer numarası</th>
                   <th>Katıldığı etkinlik</th>
                   <th />
+                  {canErase && <th />}
                 </tr>
               </thead>
               <tbody>
                 {data.scholars
                   .filter((s) =>
-                    `${s.name} ${s.code}`
-                      .toLocaleLowerCase('tr-TR')
-                      .includes(search.toLocaleLowerCase('tr-TR')),
+                    s.code.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')),
                   )
+                  .sort((a, b) => a.code.localeCompare(b.code, 'tr-TR', { numeric: true }))
                   .map((s) => (
                     <tr key={s.id}>
                       <td>
-                        <strong>{s.name}</strong>
+                        <strong>{s.code}</strong>
                       </td>
-                      <td>{s.code}</td>
                       <td>
                         {
                           data.attendance.filter(
@@ -233,6 +271,31 @@ export function Scholars({ ws }: { ws: Workspace }) {
                           Katılım geçmişi
                         </button>
                       </td>
+                      {canErase && (
+                        <td>
+                          <button
+                            className="text-button"
+                            disabled={term.status === 'restoring'}
+                            onClick={() => {
+                              const answer = window.prompt(
+                                `${s.code} numaralı bursiyer ve bütün katılım kayıtları kalıcı olarak silinecek. Bu işlem geri alınamaz ve etkinliklerin katılım sayıları da düşer. Onaylamak için bursiyer numarasını yazın.`,
+                              );
+                              if (answer === null) return;
+                              if (answer.trim() !== s.code) {
+                                window.alert('Numara eşleşmedi; silme yapılmadı.');
+                                return;
+                              }
+                              setSelected('');
+                              void run(
+                                () => store.removeScholar(term.id, s.id),
+                                `${s.code} numaralı bursiyer ve katılım kayıtları silindi.`,
+                              );
+                            }}
+                          >
+                            <Trash2 size={14} /> Sil
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
               </tbody>
@@ -240,14 +303,14 @@ export function Scholars({ ws }: { ws: Workspace }) {
           </div>
         ) : (
           <Empty title="Dönem listesi boş">
-            Yönetici mevcut bursiyer listesini buradan yükleyebilir.
+            Yönetici bursiyer numaralarını buradan tek tek veya dosyayla ekleyebilir.
           </Empty>
         )}
       </section>
       {scholar && (
         <section className="card">
           <div className="section-title">
-            <h2>{scholar.name} · Katılım geçmişi</h2>
+            <h2>{scholar.code} · Katılım geçmişi</h2>
             <button className="text-button" onClick={() => setSelected('')}>
               Kapat
             </button>
@@ -377,8 +440,9 @@ export function Administration({ ws, accounts }: { ws: Workspace; accounts: Acco
       <section className="card">
         <h2>Bu dönemin kurul üyeleri</h2>
         <p className="muted">
-          Şube sorumlusu yalnızca takvim, rapor ve dönem özetini okuyabilir. Kurul görevleri ile
-          uygulama yöneticiliği ayrı yetkilerdir.
+          Uygulama yöneticisi kolaylaştırıcıdır. GBSŞYKÜ (şube sorumlusu) bütün dönem kayıtlarını
+          okur ve KVKK silme taleplerini uygular. Kolaylaştırıcı yardımcıları yürütücü ve görev
+          atayabilir.
         </p>
         <form
           className="form-grid"
@@ -541,6 +605,17 @@ export function Administration({ ws, accounts }: { ws: Workspace; accounts: Acco
           tanımlayın.
         </p>
         <Badge value={term.status} />
+        <p className="muted">
+          Arşiv dönemleri {RETENTION_YEARS} yıl saklanır. Bu dönemin saklama süresi{' '}
+          <strong>{formatDate(retentionEnd(term))}</strong> tarihinde dolar.
+        </p>
+        {term.status !== 'active' &&
+          retentionEnd(term) < new Date().toLocaleDateString('en-CA') && (
+            <div className="error-box">
+              Bu dönemin {RETENTION_YEARS} yıllık saklama süresi doldu. Firebase proje yöneticisi
+              dönemi ve alt koleksiyonlarını silmelidir (Yönetici kılavuzu, Saklama süresi).
+            </div>
+          )}
         {term.status === 'active' && (
           <div className="separated">
             <button

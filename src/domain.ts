@@ -6,7 +6,7 @@ export const roles = {
   secretary: 'Yazman',
   treasurer: 'Sayman',
   reserve: 'Yedek üye',
-  branch: 'Şube sorumlusu',
+  branch: 'GBSŞYKÜ (şube sorumlusu)',
 } as const;
 export type Role = keyof typeof roles;
 const id = z
@@ -47,9 +47,9 @@ export const memberSchema = z
     active: z.boolean(),
   })
   .strict();
-export const scholarSchema = z
-  .object({ id, code: z.string().trim().min(1).max(80), name: short })
-  .strict();
+// KVKK: uygulamada yalnız benzersiz bursiyer numarası tutulur. Numara ile ad soyad
+// arasındaki eşleşme yalnız dernek yöneticilerindeki yerel Excel dosyasında kalır.
+export const scholarSchema = z.object({ id, code: z.string().trim().min(1).max(80) }).strict();
 export const eventSchema = z
   .object({
     id,
@@ -186,6 +186,14 @@ export const formatDate = (s: string) =>
     year: 'numeric',
   });
 export const isBoard = (role?: Role) => !!role && role !== 'branch';
+/** Yönetmelik m.12: kolaylaştırıcı yardımcıları kolaylaştırıcının görevlerini birlikte yürütür. */
+export const isCoordinator = (role?: Role) => role === 'facilitator' || role === 'assistant';
+/** Yönetmelik m.7: GBSŞYKÜ çalışmaların tüm aşamalarını denetler; tüm kayıtları okur. */
+export const isSupervisor = (role?: Role) => role === 'branch';
+/** Arşiv dönemlerinin saklama süresi (yıl). */
+export const RETENTION_YEARS = 10;
+export const retentionEnd = (term: { end: string }) =>
+  `${Number(term.end.slice(0, 4)) + RETENTION_YEARS}${term.end.slice(4)}`;
 export const eventDefaults = (userId: string, dateValue: string): Event => ({
   id: uid(),
   title: '',
@@ -229,7 +237,7 @@ export function summary(data: PeriodData) {
 const backupSchema = z
   .object({
     format: z.literal('cydd-pendik'),
-    version: z.literal(1),
+    version: z.literal(2),
     exportedAt: z.string().datetime(),
     term: termSchema,
     data: z
@@ -246,8 +254,24 @@ const backupSchema = z
   })
   .strict();
 export type Backup = z.infer<typeof backupSchema>;
+/** Sürüm 1 yedekler bursiyer ad soyadı içerir; geri yüklemede ad soyad atılır, yalnız numara kalır. */
+function upgradeBackup(input: unknown): unknown {
+  if (!input || typeof input !== 'object') return input;
+  const raw = input as { version?: unknown; data?: { scholars?: unknown } };
+  if (raw.version !== 1 || !raw.data || !Array.isArray(raw.data.scholars)) return input;
+  return {
+    ...raw,
+    version: 2,
+    data: {
+      ...raw.data,
+      scholars: raw.data.scholars.map((s) =>
+        s && typeof s === 'object' ? { id: (s as Scholar).id, code: (s as Scholar).code } : s,
+      ),
+    },
+  };
+}
 export function validateBackup(input: unknown): Backup {
-  const b = backupSchema.parse(input);
+  const b = backupSchema.parse(upgradeBackup(input));
   for (const key of collectionNames) {
     if (b.data[key].length > 100000) throw new Error('Yedek koleksiyon sınırını aşıyor.');
     if (new Set(b.data[key].map((x) => x.id)).size !== b.data[key].length)
@@ -282,8 +306,6 @@ export function validateBackup(input: unknown): Backup {
     throw new Error('Katılım ilişkisi hatalı.');
   if (reports.some((r) => !hasEvent(r.eventId) || !hasMember(r.author)))
     throw new Error('Rapor ilişkisi hatalı.');
-  if (attendance.length && !b.term.rosterLocked)
-    throw new Error('Katılımı olan dönemin listesi sabitlenmiş olmalı.');
   for (const e of events) {
     const marks = attendance.filter((a) => a.eventId === e.id);
     if (
@@ -293,10 +315,7 @@ export function validateBackup(input: unknown): Backup {
       throw new Error('Katılım sayaçları tutarsız.');
     if (
       e.status === 'closed' &&
-      (!b.term.rosterLocked ||
-        marks.length !== scholars.length ||
-        !e.executor ||
-        !e.performedWork.trim())
+      (marks.length > scholars.length || !e.executor || !e.performedWork.trim())
     )
       throw new Error('Eksik kayıtlı kapanmış etkinlik.');
   }

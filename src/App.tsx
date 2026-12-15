@@ -91,7 +91,7 @@ function Login({ startDemo }: { startDemo: () => void }) {
           <LockKeyhole size={25} />
         </span>
         <h2>Çalışma alanına giriş</h2>
-        <p className="muted">Yürütme kurulu üyeleri ve yetkili şube sorumluları için.</p>
+        <p className="muted">Yürütme kurulu üyeleri ve GBSŞYKÜ için.</p>
         {configured ? (
           <form
             className="stack"
@@ -449,12 +449,7 @@ export default function App() {
       periods.find((t) => t.status === 'active') ??
       periods[0];
     if (selected) {
-      const member = !store.demo
-        ? await store.get<{ role: string; active: boolean }>(
-            `terms/${selected.id}/members/${userId}`,
-          )
-        : null;
-      setData(await store.data(selected.id, !actor.admin && member?.role === 'branch'));
+      setData(await store.data(selected.id));
       if (selected.id !== termId) {
         setTermId(selected.id);
         setMonth(selected.start.slice(0, 7));
@@ -550,12 +545,8 @@ export default function App() {
   const navigation = [
     { id: 'dashboard', label: 'Genel bakış', icon: LayoutDashboard },
     { id: 'calendar', label: 'Etkinlik takvimi', icon: CalendarDays },
-    ...(!branch
-      ? [
-          { id: 'tasks', label: 'Görevlerim', icon: ListChecks },
-          { id: 'scholars', label: 'Bursiyerler', icon: Users },
-        ]
-      : []),
+    ...(!branch ? [{ id: 'tasks', label: 'Görevlerim', icon: ListChecks }] : []),
+    { id: 'scholars', label: 'Bursiyerler', icon: Users },
     { id: 'summary', label: 'Dönem özeti', icon: ChartNoAxesCombined },
     ...(account.admin ? [{ id: 'admin', label: 'Yönetim', icon: Settings }] : []),
   ];
@@ -973,7 +964,7 @@ export default function App() {
                       </section>
                     </div>
                   )}
-                  {page === 'scholars' && !branch && <Scholars key={termId} ws={ws} />}
+                  {page === 'scholars' && <Scholars key={termId} ws={ws} />}
                   {page === 'summary' && <PeriodSummary key={termId} ws={ws} />}
                   {page === 'admin' && account.admin && (
                     <Administration key={termId} ws={ws} accounts={accounts} />
@@ -1081,7 +1072,8 @@ export default function App() {
               <input name="location" maxLength={300} />
             </Field>
             <p className="muted wide">
-              Kolaylaştırıcı yürütücüyü atar, yürütücü planı tamamlar. Bütçeyi sayman kaydeder.
+              Kolaylaştırıcı veya yardımcıları yürütücüyü atar, yürütücü planı tamamlar. Bütçeyi
+              sayman kaydeder.
             </p>
             <button disabled={busy} className="button">
               Öneriyi kaydet

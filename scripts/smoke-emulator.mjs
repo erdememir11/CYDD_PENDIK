@@ -14,7 +14,6 @@ try {
   await page.getByRole('button', { name: 'Bursiyerler', exact: true }).click();
   await page.getByLabel('Bursiyer listesi dosyası').setInputFiles('examples/bursiyerler.xlsx');
   await page.getByLabel('Bursiyer numarası sütunu').selectOption('0');
-  await page.getByLabel('Ad soyad sütunu').selectOption('1');
   await page.getByRole('button', { name: 'Önizlemeyi hazırla' }).click();
   await page.getByRole('button', { name: '2 kişiyi yükle' }).click();
   await page.getByText('Bursiyer listesi yüklendi.', { exact: true }).waitFor();
@@ -22,13 +21,13 @@ try {
   await page.getByRole('button', { name: 'Yeni döneme merhaba', exact: true }).click();
   await page.getByRole('button', { name: 'Katılım', exact: true }).click();
   await page
-    .getByRole('group', { name: 'Örnek Bursiyer Bir katılımı', exact: true })
+    .getByRole('group', { name: 'ORNEK-001 katılımı', exact: true })
     .getByRole('button', { name: 'Katıldı', exact: true })
     .click();
   await page.getByText('Katılım kaydedildi.', { exact: true }).waitFor();
   assert.equal(
     await page
-      .getByRole('group', { name: 'Örnek Bursiyer Bir katılımı', exact: true })
+      .getByRole('group', { name: 'ORNEK-001 katılımı', exact: true })
       .getByRole('button', { name: 'Katıldı', exact: true })
       .getAttribute('aria-pressed'),
     'true',
@@ -39,7 +38,7 @@ try {
   await page.getByRole('button', { name: 'Yönetim', exact: true }).click();
   await page
     .getByLabel('Geri yüklenecek JSON yedeği')
-    .setInputFiles('examples/ornek-donem-v1.json');
+    .setInputFiles('examples/ornek-donem-v2.json');
   await page.getByLabel('Onay için GERİ YÜKLE yazın').fill('GERİ YÜKLE');
   await page.getByRole('button', { name: 'Yeni arşive geri yükle' }).click();
   await page
@@ -52,11 +51,12 @@ try {
   await page.getByLabel('Şifre', { exact: true }).fill('Demo-Only-2026!');
   await page.getByRole('button', { name: 'Giriş yap', exact: true }).click();
   await page.getByRole('heading', { name: 'Merhaba, Şube.' }).waitFor();
-  assert.equal(await page.getByRole('button', { name: 'Bursiyerler', exact: true }).count(), 0);
+  // GBSŞYKÜ bütün kayıtları görür (bursiyer listesi dahil) ama yönetim ekranına girmez.
+  assert.equal(await page.getByRole('button', { name: 'Bursiyerler', exact: true }).count(), 1);
   assert.equal(await page.getByRole('button', { name: 'Yönetim', exact: true }).count(), 0);
   assert.deepEqual(errors, []);
   console.log(
-    'GEÇTİ: Gerçek Auth + Firestore Emulator ile giriş, XLSX yükleme, kalıcı yoklama, yedek geri yükleme ve şube görünümü.',
+    'GEÇTİ: Gerçek Auth + Firestore Emulator ile giriş, XLSX yükleme, kalıcı yoklama, yedek geri yükleme ve GBSŞYKÜ görünümü.',
   );
 } catch (error) {
   await page.screenshot({ path: 'test-results/emulator-failure.png', fullPage: true });

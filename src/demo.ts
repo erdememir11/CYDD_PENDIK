@@ -16,7 +16,7 @@ export const demoRoles: { id: string; name: string; role: Role }[] = [
   { id: 'demo-secretary', name: 'Duru Örnek', role: 'secretary' },
   { id: 'demo-treasurer', name: 'Kaya Örnek', role: 'treasurer' },
   { id: 'demo-reserve', name: 'Ada Örnek', role: 'reserve' },
-  { id: 'demo-branch', name: 'Şube Gözlemcisi', role: 'branch' },
+  { id: 'demo-branch', name: 'Şube Sorumlusu', role: 'branch' },
 ];
 export function demoAccounts(): Account[] {
   return demoRoles.map((m) => ({
@@ -31,9 +31,9 @@ export function demoData(): PeriodData {
   const data = emptyData();
   data.members = demoRoles.map((m) => ({ ...m, active: true }));
   data.scholars = [
-    { id: 's1', code: 'ORNEK-001', name: 'Örnek Bursiyer Bir' },
-    { id: 's2', code: 'ORNEK-002', name: 'Örnek Bursiyer İki' },
-    { id: 's3', code: 'ORNEK-003', name: 'Örnek Bursiyer Üç' },
+    { id: 's1', code: 'ORNEK-001' },
+    { id: 's2', code: 'ORNEK-002' },
+    { id: 's3', code: 'ORNEK-003' },
   ];
   data.events = [
     {

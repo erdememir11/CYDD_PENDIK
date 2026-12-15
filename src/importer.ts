@@ -46,21 +46,19 @@ export type ImportPreview = {
 export async function previewImport(
   table: ImportTable,
   codeColumn: number,
-  nameColumn: number,
   existing: Scholar[],
 ): Promise<ImportPreview> {
-  if (codeColumn < 0 || nameColumn < 0 || codeColumn === nameColumn)
-    throw new Error('Bursiyer numarası ve ad soyad için farklı sütunlar seçin.');
+  if (codeColumn < 0 || codeColumn >= table.headers.length)
+    throw new Error('Bursiyer numarası sütununu seçin.');
   const seen = new Set(existing.map((s) => s.code.toLocaleLowerCase('tr-TR')));
   const result: ImportPreview = { valid: [], errors: [], duplicates: 0, total: table.rows.length };
   for (let start = 0; start < table.rows.length; start += 100) {
     for (const [offset, row] of table.rows.slice(start, start + 100).entries()) {
-      const code = row[codeColumn]?.trim(),
-        name = row[nameColumn]?.trim();
-      if (!code || !name || code.length > 80 || name.length > 160) {
+      const code = row[codeColumn]?.trim();
+      if (!code || code.length > 80) {
         result.errors.push({
           row: start + offset + 2,
-          message: 'Numara (en fazla 80) ve ad soyad (en fazla 160 karakter) zorunlu.',
+          message: 'Bursiyer numarası zorunlu (en fazla 80 karakter).',
         });
         continue;
       }
@@ -70,9 +68,16 @@ export async function previewImport(
         continue;
       }
       seen.add(key);
-      result.valid.push({ id: await scholarId(code), code, name });
+      // Yalnız numara saklanır; dosyadaki diğer sütunlar (ad soyad vb.) hiçbir yere aktarılmaz.
+      result.valid.push(await scholarFromCode(code));
     }
     await new Promise((resolve) => setTimeout(resolve, 0));
   }
   return result;
+}
+export async function scholarFromCode(code: string): Promise<Scholar> {
+  const trimmed = code.trim();
+  if (!trimmed || trimmed.length > 80)
+    throw new Error('Bursiyer numarası zorunlu (en fazla 80 karakter).');
+  return { id: await scholarId(trimmed), code: trimmed };
 }

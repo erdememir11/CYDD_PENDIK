@@ -16,7 +16,7 @@ Set-Content -Encoding utf8 .env.local 'VITE_DEMO_MODE=true'
 npm.cmd run dev
 ```
 
-Tarayıcıda **http://127.0.0.1:5173/** adresini açın; **Örnek uygulamayı aç** düğmesine basın. Ekranın üstündeki **Rolü dene** seçicisinden kolaylaştırıcı, yardımcı, yazman, sayman, yedek üye ve şube sorumlusunu deneyebilirsiniz. **Örneği sıfırla** yalnızca tarayıcınızdaki sentetik kayıtları sıfırlar. Yerel sunucuyu terminalde `Ctrl+C` ile durdurabilirsiniz.
+Tarayıcıda **http://127.0.0.1:5173/** adresini açın; **Örnek uygulamayı aç** düğmesine basın. Ekranın üstündeki **Rolü dene** seçicisinden kolaylaştırıcı, yardımcı, yazman, sayman, yedek üye ve GBSŞYKÜ (şube sorumlusu) rollerini deneyebilirsiniz. **Örneği sıfırla** yalnızca tarayıcınızdaki sentetik kayıtları sıfırlar. Yerel sunucuyu terminalde `Ctrl+C` ile durdurabilirsiniz.
 
 Demo gerçek veriye bağlanmaz; verileri yalnız bu tarayıcıda tutar. Gerçek kişi verisi girmeyin. Üretim derlemesinde demo girişine izin verilmez; Firebase eksikse uygulama yapılandırma mesajı gösterir. Windows'ta PowerShell betik politikası nedeniyle `npm` yerine `npm.cmd`, `npx` yerine `npx.cmd` kullanılabilir.
 

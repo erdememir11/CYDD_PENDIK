@@ -24,7 +24,12 @@ service cloud.firestore {
     function memberTarget(t, u) { return get(/databases/$(database)/documents/terms/$(t)/members/$(u)).data.active == true && get(/databases/$(database)/documents/terms/$(t)/members/$(u)).data.role != 'branch' && get(/databases/$(database)/documents/accounts/$(u)).data.active == true; }
     function event(t, e) { return get(/databases/$(database)/documents/terms/$(t)/events/$(e)).data; }
     function eventOpen(t, e) { return writable(t) && event(t, e).status != 'closed'; }
-    function planner(t, e) { return role(t, 'facilitator') || (activeBoard(t) && event(t, e).executor == request.auth.uid); }
+    // Yönetmelik m.12: kolaylaştırıcı yardımcıları kolaylaştırıcının görevlerini birlikte yürütür.
+    function coordinator(t) { return writable(t) && assigned(t) && member(t).role in ['facilitator', 'assistant']; }
+    function planner(t, e) { return coordinator(t) || (activeBoard(t) && event(t, e).executor == request.auth.uid); }
+    // Yönetmelik m.7: GBSŞYKÜ tüm kayıtları denetler. KVKK silme talepleri yönetici veya GBSŞYKÜ tarafından yapılır.
+    function supervisor(t) { return assigned(t) && member(t).role == 'branch'; }
+    function eraser(t) { return admin() || supervisor(t); }
 
     match /accounts/{u} {
       allow get: if signed() && (request.auth.uid == u || admin());
@@ -47,10 +52,16 @@ service cloud.firestore {
       function scholarIncrement() {
         let d = request.resource.data;
         let s = /databases/$(database)/documents/terms/$(t)/scholars/$(d.lastScholar);
-        return admin() && resource.data.status == 'active' && resource.data.rosterLocked == false && d.diff(resource.data).affectedKeys().hasOnly(['scholarCount', 'lastScholar']) && d.scholarCount == resource.data.scholarCount + 1 && !exists(s) && getAfter(s).data.id == d.lastScholar;
+        return admin() && resource.data.status == 'active' && d.diff(resource.data).affectedKeys().hasOnly(['scholarCount', 'lastScholar']) && d.scholarCount == resource.data.scholarCount + 1 && !exists(s) && getAfter(s).data.id == d.lastScholar;
       }
       allow create: if admin() && validTerm() && ((request.resource.data.status == 'active' && request.resource.data.scholarCount == 0 && request.resource.data.rosterLocked == false && request.resource.data.lastScholar == '') || request.resource.data.status == 'restoring');
+      function scholarDecrement() {
+        let d = request.resource.data;
+        let s = /databases/$(database)/documents/terms/$(t)/scholars/$(d.lastScholar);
+        return eraser(t) && resource.data.status != 'restoring' && d.diff(resource.data).affectedKeys().hasOnly(['scholarCount', 'lastScholar']) && d.scholarCount == resource.data.scholarCount - 1 && exists(s) && !existsAfter(s);
+      }
       allow update: if
+        (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scholarCount','lastScholar']) && ident(request.resource.data.lastScholar) && request.resource.data.scholarCount < resource.data.scholarCount && scholarDecrement()) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rosterLocked']) && resource.data.rosterLocked == false && request.resource.data.rosterLocked == true && activeBoard(t)) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']) && request.resource.data.status == 'archived' && resource.data.status in ['active', 'restoring'] && admin()) ||
         (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['scholarCount','lastScholar']) && count(request.resource.data.scholarCount) && ident(request.resource.data.lastScholar) && scholarIncrement());
@@ -64,11 +75,13 @@ service cloud.firestore {
         allow delete: if false;
       }
       match /scholars/{s} {
-        allow get: if admin() || (canRead(t) && board(t));
-        allow list: if (admin() || (canRead(t) && board(t))) && request.query.limit <= 100;
-        function validScholar() { let d = request.resource.data; return d.keys().hasOnly(['id','code','name']) && d.id == s && ident(s) && nonempty(d.code,80) && nonempty(d.name,160); }
-        allow create: if validScholar() && (restoring(t) || (admin() && writable(t) && term(t).rosterLocked == false && getAfter(/databases/$(database)/documents/terms/$(t)).data.lastScholar == s && getAfter(/databases/$(database)/documents/terms/$(t)).data.scholarCount == term(t).scholarCount + 1));
-        allow update, delete: if false;
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
+        // KVKK: yalnız benzersiz numara saklanır; ad soyad alanı kabul edilmez.
+        function validScholar() { let d = request.resource.data; return d.keys().hasOnly(['id','code']) && d.id == s && ident(s) && nonempty(d.code,80); }
+        allow create: if validScholar() && (restoring(t) || (admin() && writable(t) && getAfter(/databases/$(database)/documents/terms/$(t)).data.lastScholar == s && getAfter(/databases/$(database)/documents/terms/$(t)).data.scholarCount == term(t).scholarCount + 1));
+        allow update: if false;
+        allow delete: if eraser(t) && term(t).status != 'restoring' && getAfter(/databases/$(database)/documents/terms/$(t)).data.scholarCount == term(t).scholarCount - 1 && getAfter(/databases/$(database)/documents/terms/$(t)).data.lastScholar == s;
       }
       match /events/{e} {
         allow get: if canRead(t);
@@ -85,11 +98,17 @@ service cloud.firestore {
           let wasPresent = had && get(p).data.value == 'Katıldı';
           return resource.data.status == 'planned' && activeBoard(t) && count(d.markedCount) && count(d.presentCount) && d.presentCount <= d.markedCount && next.author == request.auth.uid && next.eventId == e && next.scholarId == d.lastMarkedScholar && d.markedCount == resource.data.markedCount + (had ? 0 : 1) && d.presentCount == resource.data.presentCount + (next.value == 'Katıldı' ? 1 : 0) - (wasPresent ? 1 : 0) && d.markedCount <= term(t).scholarCount;
         }
-        function closeEvent() { let d = request.resource.data; return planner(t,e) && resource.data.status == 'planned' && d.status == 'closed' && d.diff(resource.data).affectedKeys().hasOnly(['status']) && term(t).rosterLocked && d.markedCount == term(t).scholarCount && nonempty(d.performedWork,5000) && ident(d.executor); }
+        function closeEvent() { let d = request.resource.data; return planner(t,e) && resource.data.status == 'planned' && d.status == 'closed' && d.diff(resource.data).affectedKeys().hasOnly(['status']) && d.markedCount == term(t).scholarCount && nonempty(d.performedWork,5000) && ident(d.executor); }
         allow create: if validEvent() && (restoring(t) || (activeBoard(t) && request.resource.data.createdBy == request.auth.uid && request.resource.data.status == 'proposed' && request.resource.data.executor == '' && request.resource.data.plannedBudget == 0 && request.resource.data.actualBudget == 0 && request.resource.data.budgetNote == '' && request.resource.data.performedWork == '' && request.resource.data.markedCount == 0 && request.resource.data.presentCount == 0 && request.resource.data.lastMarkedScholar == ''));
         allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['markedCount','presentCount','lastMarkedScholar']) && ident(request.resource.data.lastMarkedScholar) && markCounters();
+        function unmarkCounters() {
+          let d = request.resource.data;
+          let p = /databases/$(database)/documents/terms/$(t)/attendance/$(e + '_' + d.lastMarkedScholar);
+          return eraser(t) && exists(p) && !existsAfter(p) && d.markedCount == resource.data.markedCount - 1 && d.presentCount == resource.data.presentCount - (get(p).data.value == 'Katıldı' ? 1 : 0);
+        }
+        allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['markedCount','presentCount','lastMarkedScholar']) && ident(request.resource.data.lastMarkedScholar) && request.resource.data.markedCount < resource.data.markedCount && unmarkCounters();
         allow update: if !request.resource.data.diff(resource.data).affectedKeys().hasAny(['markedCount','presentCount','lastMarkedScholar']) && validEvent() && eventOpen(t,e) && (
-          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['executor']) && role(t,'facilitator') && memberTarget(t,request.resource.data.executor)) ||
+          (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['executor']) && coordinator(t) && memberTarget(t,request.resource.data.executor)) ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title','purpose','date','month','location','workPlan','expected','status','performedWork']) && request.resource.data.status in ['proposed','planned'] && planner(t,e) && (request.resource.data.status != 'planned' || (ident(request.resource.data.executor) && nonempty(request.resource.data.purpose,5000) && nonempty(request.resource.data.location,300) && nonempty(request.resource.data.workPlan,5000)))) ||
           (request.resource.data.diff(resource.data).affectedKeys().hasOnly(['plannedBudget','actualBudget','budgetNote']) && role(t,'treasurer')) || closeEvent()
         );
@@ -99,20 +118,21 @@ service cloud.firestore {
         allow get: if canRead(t);
         allow list: if canRead(t) && request.query.limit <= 100;
         function validTask() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','assignee','description','status','completion','createdBy','createdAt','completedAt']) && d.id == taskId && ident(taskId) && ident(d.eventId) && ident(d.assignee) && nonempty(d.description,160) && d.status in ['assigned','completed'] && str(d.completion,1500) && ident(d.createdBy) && stamp(d.createdAt) && (d.status == 'assigned' ? (d.completion == '' && d.completedAt == '') : (nonempty(d.completion,1500) && stamp(d.completedAt))); }
-        allow create: if validTask() && (restoring(t) || (role(t,'facilitator') && eventOpen(t,request.resource.data.eventId) && memberTarget(t,request.resource.data.assignee) && request.resource.data.status == 'assigned' && request.resource.data.createdBy == request.auth.uid));
+        allow create: if validTask() && (restoring(t) || (coordinator(t) && eventOpen(t,request.resource.data.eventId) && memberTarget(t,request.resource.data.assignee) && request.resource.data.status == 'assigned' && request.resource.data.createdBy == request.auth.uid));
         allow update: if validTask() && activeBoard(t) && eventOpen(t,resource.data.eventId) && resource.data.assignee == request.auth.uid && resource.data.status == 'assigned' && request.resource.data.status == 'completed' && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','completion','completedAt']);
         allow delete: if false;
       }
       match /updates/{u} {
-        allow get: if admin() || (canRead(t) && board(t));
-        allow list: if (admin() || (canRead(t) && board(t))) && request.query.limit <= 100;
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
         function validUpdate() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','author','body','createdAt']) && d.id == u && ident(u) && ident(d.eventId) && ident(d.author) && nonempty(d.body,3000) && stamp(d.createdAt); }
         allow create: if validUpdate() && (restoring(t) || (activeBoard(t) && eventOpen(t,request.resource.data.eventId) && request.resource.data.author == request.auth.uid));
-        allow update, delete: if false;
+        allow update: if false;
+        allow delete: if eraser(t);
       }
       match /attendance/{a} {
-        allow get: if admin() || (canRead(t) && board(t));
-        allow list: if (admin() || (canRead(t) && board(t))) && request.query.limit <= 100;
+        allow get: if canRead(t);
+        allow list: if canRead(t) && request.query.limit <= 100;
         function validAttendance() { let d = request.resource.data; return d.keys().hasOnly(['id','eventId','scholarId','value','author','updatedAt']) && d.id == a && ident(d.eventId) && ident(d.scholarId) && a == d.eventId + '_' + d.scholarId && d.value in ['Katıldı','Katılmadı'] && ident(d.author) && stamp(d.updatedAt); }
         function mark() {
           let d = request.resource.data;
@@ -120,11 +140,12 @@ service cloud.firestore {
           let nextEvent = getAfter(/databases/$(database)/documents/terms/$(t)/events/$(d.eventId)).data;
           let had = exists(/databases/$(database)/documents/terms/$(t)/attendance/$(a));
           let wasPresent = had && resource.data.value == 'Katıldı';
-          return activeBoard(t) && oldEvent.status == 'planned' && d.author == request.auth.uid && exists(/databases/$(database)/documents/terms/$(t)/scholars/$(d.scholarId)) && getAfter(/databases/$(database)/documents/terms/$(t)).data.rosterLocked == true && nextEvent.lastMarkedScholar == d.scholarId && nextEvent.markedCount == oldEvent.markedCount + (had ? 0 : 1) && nextEvent.presentCount == oldEvent.presentCount + (d.value == 'Katıldı' ? 1 : 0) - (wasPresent ? 1 : 0);
+          return activeBoard(t) && oldEvent.status == 'planned' && d.author == request.auth.uid && exists(/databases/$(database)/documents/terms/$(t)/scholars/$(d.scholarId)) && nextEvent.lastMarkedScholar == d.scholarId && nextEvent.markedCount == oldEvent.markedCount + (had ? 0 : 1) && nextEvent.presentCount == oldEvent.presentCount + (d.value == 'Katıldı' ? 1 : 0) - (wasPresent ? 1 : 0);
         }
         allow create: if validAttendance() && (restoring(t) || mark());
         allow update: if validAttendance() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['value','author','updatedAt']) && mark();
-        allow delete: if false;
+        // Silme yalnız KVKK talebiyle ve etkinlik sayacı aynı işlemde düşürülerek yapılır.
+        allow delete: if eraser(t) && term(t).status != 'restoring' && getAfter(/databases/$(database)/documents/terms/$(t)/events/$(resource.data.eventId)).data.lastMarkedScholar == resource.data.scholarId && getAfter(/databases/$(database)/documents/terms/$(t)/events/$(resource.data.eventId)).data.markedCount == event(t, resource.data.eventId).markedCount - 1;
       }
       match /reports/{r} {
         allow get: if canRead(t);

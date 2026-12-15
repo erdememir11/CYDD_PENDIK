@@ -1,5 +1,21 @@
 # Kabul ve test raporu
 
+## 15 Aralık 2026 güncellemesi
+
+Yönetmelik (ÇG 03.000, Güncelleme 7) ve KVKK incelemesinden sonra: bursiyer kaydı yalnız benzersiz numaraya indirildi, liste kilidi kaldırıldı (her an kişi eklenir), yönetici ve GBSŞYKÜ için ek onaylı KVKK silmesi eklendi, kolaylaştırıcı yardımcısı yürütücü ve görev atayabilir, GBSŞYKÜ bütün kayıtları okur, arşiv saklama süresi 10 yıl olarak gösterilir.
+
+| Kontrol | Sonuç |
+|---|---|
+| `npm.cmd run build` | Geçti |
+| `npm.cmd test` | **15/15 geçti** (yalnız numara saklama, sürüm 1 yedekten ad soyadın atılması, kapanış sonrası ekleme) |
+| `npm.cmd run test:rules` | **23/23 geçti** (yardımcı atamaları, GBSŞYKÜ okuması, ad soyad alanının reddi, yoklama sonrası ekleme, sayaç düzelten KVKK silmesi) |
+| `npm.cmd run test:e2e` | **10/10 geçti** (masaüstü ve Pixel 7; tek kişi ekleme, GBSŞYKÜ silmesi, yardımcı ataması dahil) |
+| `node scripts/smoke-emulator.mjs` | Geçti (gerçek Auth + Firestore Emulator) |
+
+Aşağıdaki bölüm 24 Eylül 2026 teslim raporudur.
+
+## 24 Eylül 2026 teslimi
+
 Tarih: **24 Eylül 2026**. Ortam: Windows, Node.js 24.16.0, Java 21, Firebase CLI 15.31.0, Firestore Emulator 1.22.0, Vitest 5.0.1 ve Playwright Chromium. Tüm veriler sentetiktir.
 
 ## Çalıştırılan kontroller

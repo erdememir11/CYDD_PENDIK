@@ -1,9 +1,11 @@
 import { useState } from 'react';
-import { ArrowLeft, CalendarDays, MapPin, Printer, Check, Send } from 'lucide-react';
+import { ArrowLeft, CalendarDays, MapPin, Printer, Check, Send, Trash2 } from 'lucide-react';
 import {
   eventSchema,
   formatDate,
   isBoard,
+  isCoordinator,
+  isSupervisor,
   money,
   now,
   roles,
@@ -105,7 +107,9 @@ export function EventDetail({
   const active = term.status === 'active';
   const open = active && event.status !== 'closed';
   const board = isBoard(role);
-  const planner = board && (role === 'facilitator' || event.executor === account.id);
+  const coordinator = isCoordinator(role);
+  const canErase = account.admin || isSupervisor(role);
+  const planner = board && (coordinator || event.executor === account.id);
   const report = data.reports.find((r) => r.eventId === event.id);
   const tasks = data.tasks.filter((t) => t.eventId === event.id);
   const marks = data.attendance.filter((a) => a.eventId === event.id);
@@ -137,7 +141,7 @@ export function EventDetail({
       <nav className="tabs" aria-label="Etkinlik bölümleri">
         {[
           ['plan', 'Plan ve görevler'],
-          ...(board || account.admin ? [['attendance', 'Katılım']] : []),
+          ['attendance', 'Katılım'],
           ['budget', 'Bütçe'],
           ['report', 'Etkinlik raporu'],
         ].map(([key, label]) => (
@@ -285,10 +289,10 @@ export function EventDetail({
                 tasks.map((t) => <TaskRow key={t.id} task={t} ws={ws} />)
               ) : (
                 <Empty title="Henüz görev atanmadı">
-                  Kolaylaştırıcı kişilere sorumluluk atayabilir.
+                  Kolaylaştırıcı veya yardımcıları kişilere sorumluluk atayabilir.
                 </Empty>
               )}
-              {role === 'facilitator' && open && (
+              {coordinator && open && (
                 <form
                   className="form-grid separated"
                   onSubmit={async (e) => {
@@ -342,7 +346,7 @@ export function EventDetail({
                 </form>
               )}
             </section>
-            {(board || account.admin) && (
+            {
               <section className="card">
                 <h2>Çalışma güncellemeleri</h2>
                 {board && open && (
@@ -390,11 +394,29 @@ export function EventDetail({
                       </strong>
                       <small>{new Date(u.createdAt).toLocaleString('tr-TR')}</small>
                       <p>{u.body}</p>
+                      {canErase && (
+                        <button
+                          className="text-button"
+                          onClick={() => {
+                            if (
+                              window.prompt(
+                                'Bu güncelleme kalıcı olarak silinecek ve geri alınamaz. Onaylamak için SİL yazın.',
+                              ) === 'SİL'
+                            )
+                              void run(
+                                () => store.removeUpdate(term.id, u.id),
+                                'Çalışma güncellemesi silindi.',
+                              );
+                          }}
+                        >
+                          <Trash2 size={14} /> Sil
+                        </button>
+                      )}
                     </div>
                   </article>
                 ))}
               </section>
-            )}
+            }
           </div>
           <aside className="stack">
             <section className="card accent-card">
@@ -413,7 +435,7 @@ export function EventDetail({
                 tamamlandı
               </small>
             </section>
-            {role === 'facilitator' && open && (
+            {coordinator && open && (
               <section className="card">
                 <h2>Yürütücü atama</h2>
                 <form
@@ -465,7 +487,6 @@ export function EventDetail({
                   disabled={
                     busy ||
                     event.status !== 'planned' ||
-                    !term.rosterLocked ||
                     event.markedCount !== term.scholarCount ||
                     !event.performedWork.trim()
                   }
@@ -498,17 +519,11 @@ export function EventDetail({
             <input
               className="search"
               aria-label="Bursiyer ara"
-              placeholder="Ad veya numara ara…"
+              placeholder="Numara ara…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
           </div>
-          {!term.rosterLocked && (
-            <div className="notice">
-              İlk katılım kaydında bu dönemin bursiyer listesi sabitlenir. Önce listenin tamamının
-              yüklendiğinden emin olun.
-            </div>
-          )}
           {event.status === 'proposed' && (
             <div className="notice">
               Yoklama için önce yürütücü atanmalı ve etkinlik planlanmalıdır.
@@ -519,31 +534,27 @@ export function EventDetail({
               <table>
                 <thead>
                   <tr>
-                    <th>Bursiyer</th>
-                    <th>Numara</th>
+                    <th>Bursiyer numarası</th>
                     <th>Katılım</th>
                   </tr>
                 </thead>
                 <tbody>
                   {data.scholars
                     .filter((s) =>
-                      `${s.name} ${s.code}`
-                        .toLocaleLowerCase('tr-TR')
-                        .includes(search.toLocaleLowerCase('tr-TR')),
+                      s.code.toLocaleLowerCase('tr-TR').includes(search.toLocaleLowerCase('tr-TR')),
                     )
                     .map((s) => {
                       const mark = marks.find((a) => a.scholarId === s.id);
                       return (
                         <tr key={s.id}>
                           <td>
-                            <strong>{s.name}</strong>
+                            <strong>{s.code}</strong>
                           </td>
-                          <td>{s.code}</td>
                           <td>
                             <div
                               className="attendance-controls"
                               role="group"
-                              aria-label={`${s.name} katılımı`}
+                              aria-label={`${s.code} katılımı`}
                             >
                               {(['Katıldı', 'Katılmadı'] as const).map((v) => (
                                 <button
@@ -556,13 +567,6 @@ export function EventDetail({
                                   aria-pressed={mark?.value === v}
                                   disabled={!board || !open || event.status !== 'planned' || busy}
                                   onClick={() => {
-                                    if (
-                                      !term.rosterLocked &&
-                                      !window.confirm(
-                                        'İlk yoklama bursiyer listesini bu dönem için sabitleyecek. Liste tamam mı?',
-                                      )
-                                    )
-                                      return;
                                     void run(
                                       () => store.mark(term.id, event.id, s.id, v, account.id),
                                       'Katılım kaydedildi.',
@@ -736,15 +740,15 @@ export function EventDetail({
                   {event.markedCount - event.presentCount} · İşaretlenmemiş:{' '}
                   {term.scholarCount - event.markedCount}
                 </p>
-                {board && (
+                {
                   <p>
-                    <strong>Katılanlar:</strong>{' '}
+                    <strong>Katılan bursiyer numaraları:</strong>{' '}
                     {marks
                       .filter((a) => a.value === 'Katıldı')
-                      .map((a) => data.scholars.find((s) => s.id === a.scholarId)?.name)
+                      .map((a) => data.scholars.find((s) => s.id === a.scholarId)?.code)
                       .join(', ') || 'Kayıt yok.'}
                   </p>
-                )}
+                }
                 <h3>4. Bütçe</h3>
                 <p>
                   Planlanan: {money(event.plannedBudget)} · Gerçekleşen: {money(event.actualBudget)}

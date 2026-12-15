@@ -1,6 +1,6 @@
 {
   "format": "cydd-pendik",
-  "version": 1,
+  "version": 2,
   "exportedAt": "2026-09-24T12:00:00.000Z",
   "term": {
     "id": "donem-2026",
@@ -47,7 +47,7 @@
       },
       {
         "id": "demo-branch",
-        "name": "Şube Gözlemcisi",
+        "name": "Şube Sorumlusu",
         "role": "branch",
         "active": true
       }
@@ -55,18 +55,15 @@
     "scholars": [
       {
         "id": "s1",
-        "code": "ORNEK-001",
-        "name": "Örnek Bursiyer Bir"
+        "code": "ORNEK-001"
       },
       {
         "id": "s2",
-        "code": "ORNEK-002",
-        "name": "Örnek Bursiyer İki"
+        "code": "ORNEK-002"
       },
       {
         "id": "s3",
-        "code": "ORNEK-003",
-        "name": "Örnek Bursiyer Üç"
+        "code": "ORNEK-003"
       }
     ],
     "events": [

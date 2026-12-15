@@ -17,6 +17,7 @@ import {
   updateDoc,
   writeBatch,
   runTransaction,
+  deleteDoc,
 } from 'firebase/firestore';
 import { demoData, demoTerm } from '../src/demo';
 import { eventDefaults, now } from '../src/domain';
@@ -144,12 +145,19 @@ describe('Firestore sunucu yetkileri', () => {
     );
     await assertFails(getDocs(collection(db('demo-reserve'), path('events'))));
   });
-  it('şube sorumlusu yönetim görünümünü okur; kişi listesi ve yazma kapalıdır', async () => {
-    for (const key of ['events', 'tasks', 'reports', 'members'])
+  it('GBSŞYKÜ bütün dönem kayıtlarını okur; etkinlik kayıtlarına yazamaz', async () => {
+    for (const key of [
+      'events',
+      'tasks',
+      'reports',
+      'members',
+      'scholars',
+      'attendance',
+      'updates',
+    ])
       await assertSucceeds(getDocs(query(collection(db('demo-branch'), path(key)), limit(100))));
-    for (const key of ['scholars', 'attendance', 'updates'])
-      await assertFails(getDocs(query(collection(db('demo-branch'), path(key)), limit(100))));
     await assertFails(updateDoc(eventRef('demo-branch'), { purpose: 'Değiştirildi' }));
+    await assertFails(mark('demo-branch', 's1', 'Katıldı'));
   });
   it('her kurul üyesi önerir, şube sorumlusu öneremez', async () => {
     for (const user of [
@@ -175,8 +183,10 @@ describe('Firestore sunucu yetkileri', () => {
       await assertFails(setDoc(asUser('demo-reserve', path(`events/${event.id}`)), event));
     }
   });
-  it('yalnız kolaylaştırıcı tek yürütücü atar', async () => {
+  it('kolaylaştırıcı ve yardımcısı tek yürütücü atar; diğer üyeler atayamaz', async () => {
     await assertFails(updateDoc(eventRef('demo-secretary'), { executor: 'demo-secretary' }));
+    await assertFails(updateDoc(eventRef('demo-reserve'), { executor: 'demo-reserve' }));
+    await assertSucceeds(updateDoc(eventRef('demo-assistant'), { executor: 'demo-secretary' }));
     await assertSucceeds(updateDoc(eventRef('demo-admin'), { executor: 'demo-reserve' }));
     await assertFails(updateDoc(eventRef('demo-admin'), { executor: 'demo-branch' }));
     await assertFails(
@@ -188,16 +198,24 @@ describe('Firestore sunucu yetkileri', () => {
     await assertFails(updateDoc(eventRef('demo-reserve'), { workPlan: 'İzinsiz plan' }));
     await assertFails(updateDoc(eventRef('demo-assistant'), { createdBy: 'demo-assistant' }));
   });
-  it('görevi kolaylaştırıcı verir; yedek kendi işini açıklamayla tamamlar', async () => {
+  it('görevi kolaylaştırıcı veya yardımcısı verir; yedek kendi işini açıklamayla tamamlar', async () => {
     const task = { ...demoData().tasks[0], id: 'yeni-gorev' };
     await assertSucceeds(setDoc(asUser('demo-admin', path('tasks/yeni-gorev')), task));
-    await assertFails(
-      setDoc(asUser('demo-assistant', path('tasks/baska')), {
+    await assertSucceeds(
+      setDoc(asUser('demo-assistant', path('tasks/yardimci')), {
         ...task,
-        id: 'baska',
+        id: 'yardimci',
         createdBy: 'demo-assistant',
       }),
     );
+    for (const user of ['demo-secretary', 'demo-treasurer', 'demo-reserve', 'demo-branch'])
+      await assertFails(
+        setDoc(asUser(user, path(`tasks/baska-${user}`)), {
+          ...task,
+          id: `baska-${user}`,
+          createdBy: user,
+        }),
+      );
     await assertFails(
       updateDoc(asUser('demo-admin', path('tasks/davet')), {
         status: 'completed',
@@ -354,25 +372,64 @@ describe('Firestore sunucu yetkileri', () => {
       }),
     );
   });
-  it('listeyi atomik sayaçla yükler ve ilk yoklamadan sonra genişletemez', async () => {
+  it('liste yalnız numarayla, atomik sayaçla ve yoklamadan sonra da büyür', async () => {
     const client = db('demo-admin');
-    const addScholar = () => {
+    const addScholar = (id: string, count: number, extra: object = {}) => {
       const b = writeBatch(client);
-      b.set(doc(client, path('scholars/s4')), { id: 's4', code: 'ORNEK-004', name: 'Örnek Dört' });
-      b.update(doc(client, `terms/${demoTerm.id}`), { scholarCount: 4, lastScholar: 's4' });
+      b.set(doc(client, path(`scholars/${id}`)), { id, code: `NO-${id}`, ...extra });
+      b.update(doc(client, `terms/${demoTerm.id}`), { scholarCount: count, lastScholar: id });
       return b.commit();
     };
-    await assertFails(
-      setDoc(doc(client, path('scholars/s4')), { id: 's4', code: 'ORNEK-004', name: 'Örnek Dört' }),
-    );
-    await assertSucceeds(addScholar());
+    await assertFails(setDoc(doc(client, path('scholars/s4')), { id: 's4', code: 'NO-s4' }));
+    await assertFails(addScholar('s4', 4, { name: 'Ad Soyad' }));
+    await assertSucceeds(addScholar('s4', 4));
     await assertSucceeds(mark('demo-assistant', 's1', 'Katıldı'));
-    const b = writeBatch(client);
-    b.set(doc(client, path('scholars/s5')), { id: 's5', code: '5', name: 'Beş' });
-    b.update(doc(client, `terms/${demoTerm.id}`), { scholarCount: 5, lastScholar: 's5' });
-    await assertFails(b.commit());
-    await assertFails(updateDoc(doc(client, `terms/${demoTerm.id}`), { rosterLocked: false }));
+    await assertSucceeds(addScholar('s5', 5));
+    const other = db('demo-assistant');
+    const batch = writeBatch(other);
+    batch.set(doc(other, path('scholars/s6')), { id: 's6', code: '6' });
+    batch.update(doc(other, `terms/${demoTerm.id}`), { scholarCount: 6, lastScholar: 's6' });
+    await assertFails(batch.commit());
   });
+  it('KVKK silme: GBSŞYKÜ ve yönetici siler, sayaçlar düzelir; diğer üyeler silemez', async () => {
+    await assertSucceeds(mark('demo-assistant', 's1', 'Katıldı'));
+    await assertSucceeds(mark('demo-assistant', 's2', 'Katılmadı'));
+    // Sayaçlar silme olmadan düşürülemez.
+    await assertFails(
+      updateDoc(eventRef('demo-branch'), {
+        markedCount: 1,
+        presentCount: 0,
+        lastMarkedScholar: 's1',
+      }),
+    );
+    await assertFails(deleteDoc(asUser('demo-reserve', path('scholars/s3'))));
+    vi.doMock('../src/firebase', () => ({ db: db('demo-branch') }));
+    const { Store } = await import('../src/store');
+    await new Store(false).removeScholar(demoTerm.id, 's1');
+    vi.doUnmock('../src/firebase');
+    vi.resetModules();
+    const e = (await getDoc(eventRef('demo-admin'))).data()!;
+    expect(e.markedCount).toBe(1);
+    expect(e.presentCount).toBe(0);
+    expect((await getDoc(asUser('demo-admin', path('scholars/s1')))).exists()).toBe(false);
+    expect((await getDoc(asUser('demo-admin', path('attendance/tanisma_s1')))).exists()).toBe(
+      false,
+    );
+    expect((await getDoc(asUser('demo-admin', `terms/${demoTerm.id}`))).data()!.scholarCount).toBe(
+      2,
+    );
+    await assertFails(deleteDoc(asUser('demo-reserve', path('updates/ilk'))));
+    await assertSucceeds(deleteDoc(asUser('demo-branch', path('updates/ilk'))));
+    // Yönetici de silebilir (sayaç düşürülerek); dönem dışı hesap silemez.
+    await assertFails(deleteDoc(asUser('outsider', path('scholars/s3'))));
+    {
+      const client = db('demo-admin');
+      const b = writeBatch(client);
+      b.delete(doc(client, path('scholars/s3')));
+      b.update(doc(client, `terms/${demoTerm.id}`), { scholarCount: 1, lastScholar: 's3' });
+      await assertSucceeds(b.commit());
+    }
+  }, 30000);
   it('dönem devrinde eski kurulun bütün yazma yetkileri kalkar', async () => {
     await assertSucceeds(
       updateDoc(asUser('demo-admin', `terms/${demoTerm.id}`), { status: 'archived' }),

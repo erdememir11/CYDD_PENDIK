@@ -99,20 +99,26 @@ Firebase CLI'nin verdiği HTTPS adresini açın. Hosting `dist/` içeriğini yay
 
 **Yönetici değişikliği:** Önce yeni/yedek yöneticinin ayrı hesabını ve erişimini doğrulayın, sonra diğer yönetici eski hesabın yöneticiliğini/erişimini kapatsın. Uygulama kendi yönetici hesabınızı kapatmanızı engeller. Firebase IAM ve kod deposu yetkilerini ayrıca devredin.
 
+**Roller:** Uygulama yöneticisi kolaylaştırıcıdır. GBSŞYKÜ'ye dönem rolü olarak **GBSŞYKÜ (şube sorumlusu)** verin; bütün kayıtları okur ve KVKK silme taleplerini uygular.
+
+**Bursiyer–kişi eşleşmesi:** Uygulamada yalnız benzersiz bursiyer numarası bulunur. Numaranın kime ait olduğunu gösteren Excel dosyası yalnız dernek yöneticilerinin bilgisayarında, erişimi sınırlı tutulur; uygulamaya, kod deposuna veya yedek klasörüne konmaz.
+
 ## 7. Dönem devri
 
 1. Bekleyen işleri ve raporları kontrol edin; dönem yedeğini indirin.
 2. **Dönemi arşivle** düğmesiyle eski dönemi salt okunur yapın. Geri açma düğmesi yoktur.
 3. **Yeni dönem** oluşturun. Yeni dönem açılması eski dönemi otomatik arşivlemez; arşiv adımını atlamayın.
 4. Yeni kurul üyelerine tek tek dönem rolü verin. Eski atamalar kendiliğinden taşınmaz.
-5. Yeni dönem bursiyer listesini yükleyin; ilk yoklamadan önce tüm listeyi kontrol edin.
+5. Yeni dönem bursiyer numaralarını yükleyin. Dönem içinde yeni bursiyerleri istediğiniz zaman ekleyebilirsiniz.
 6. Ayrılan kişilerin uygulama ve gerektiğinde proje/depo erişimini kapatın.
 
 ## 8. Aylık yedek ve geri yükleme
 
 Her ay yönetici seçilen dönem için **Dönemi JSON olarak indir** kullanır. Dışa aktarma öncesi ekip kısa süreli kayıt değiştirmeyi durdursun. Yedek dosyasını tarih/dönem bilgisiyle, **erişimi kısıtlı ve şifreli ayrı bir ortamda** saklayın. Yönetici bilgisayarı veya bu kod deposu tek yedek yeri olmamalıdır. Şifreleme uygulama içinde yapılmaz; derneğin onayladığı şifreli disk/klasör/ortam kullanılmalıdır.
 
-JSON sürüm 1; dönem, üyeler, bursiyerler, etkinlikler, görevler, güncellemeler, yoklama ve raporları içerir. Authentication giriş hesapları, parolalar, proje IAM erişimi ve global `accounts` yetkileri dahil değildir. Bunlar veri geri yüklemesiyle yanlışlıkla yeniden açılmaz. UID ilişkileri kayıt içinde korunur.
+JSON sürüm 2; dönem, üyeler, bursiyerler, etkinlikler, görevler, güncellemeler, yoklama ve raporları içerir. Authentication giriş hesapları, parolalar, proje IAM erişimi ve global `accounts` yetkileri dahil değildir. Bunlar veri geri yüklemesiyle yanlışlıkla yeniden açılmaz. UID ilişkileri kayıt içinde korunur. Eski sürüm 1 yedekler de kabul edilir; içlerindeki bursiyer ad soyadları geri yüklemede atılır.
+
+**Saklama süresi:** Arşiv dönemleri **10 yıl** saklanır (dönem bitişinden itibaren). Yönetim ekranında her dönemin saklama bitiş tarihi görünür; süre dolan arşivde uyarı çıkar. Firebase proje yöneticisi o dönemin belgesini ve bütün alt koleksiyonlarını (Firebase konsolu veya `firebase firestore:delete --recursive terms/<dönem-id>`) silmeli, aynı döneme ait JSON yedekleri de imha etmelidir.
 
 **Geri yükle:** Dosyayı seçin → doğrulama ve sayıları kontrol edin → `GERİ YÜKLE` yazın → yeni arşive aktarın. Her kayıt yalnız oluşturulur; mevcut kayıt üzerine yazılmaz. Tüm kayıtlar tekrar doğrulandıktan sonra arşiv görünür hale gelir. Kullanıcılara bu yeni arşiv için ayrıca dönem erişimi verin. Yeniden çalışılacak yeni bir dönem gerekiyorsa normal yeni dönem akışını kullanın; yedek restorasyonu eski dönemi aktif hale getirmez.
 
@@ -124,7 +130,7 @@ Spark'ta yönetilen otomatik Firestore backup/restore ücretli özelliklerdir; u
 
 Ayda bir Firestore **Usage** ve Hosting **Usage** ekranlarını inceleyin. 24 Eylül 2026'da doğrulanan ücretsiz sınırlar: Firestore 1 GiB, günlük 50.000 okuma ve 20.000 yazma; Hosting günlük 360 MB aktarım. Bunlar uzun vadeli sıfır maliyet garantisi değildir. Kotalar aşılırsa ücretsiz hizmet geçici durabilir; faturalandırmayı açmak yerine kullanım nedenini inceleyin. [Firestore kotaları](https://firebase.google.com/docs/firestore/quotas), [Firebase fiyatlandırması](https://firebase.google.com/pricing).
 
-Sorgular seçili dönem altında 100'lük sayfalardır; veriler yalnız o oturumun belleğinde tutulur. Bir katılım işlemi yoklama belgesi ve etkinlik sayaçlarını atomik olarak yazar. İlk yoklama ayrıca listeyi sabitler. Liste yükleme kişi başına bursiyer belgesi + dönem sayacı yazımı yapar; 100'lük parçalar arasında arayüze zaman bırakır. 10.000 kişilik tek dosya bir günde 20.000 yazma kotasının tamamına yaklaşır; büyük işlemleri günlere bölün. Kuralların ek belge okumaları da kota tüketebilir. Geri yükleme her kayıt için yazma, varlık kontrolü ve son doğrulama okuması yapar.
+Sorgular seçili dönem altında 100'lük sayfalardır; veriler yalnız o oturumun belleğinde tutulur. Bir katılım işlemi yoklama belgesi ve etkinlik sayaçlarını atomik olarak yazar. Liste yükleme kişi başına bursiyer belgesi + dönem sayacı yazımı yapar; 100'lük parçalar arasında arayüze zaman bırakır. 10.000 kişilik tek dosya bir günde 20.000 yazma kotasının tamamına yaklaşır; büyük işlemleri günlere bölün. Kuralların ek belge okumaları da kota tüketebilir. Geri yükleme her kayıt için yazma, varlık kontrolü ve son doğrulama okuması yapar.
 
 Güncellemelerde `npm audit` raporunu ve Firebase sürüm notlarını inceleyin. Kilit dosyasını saklayın; denetlenmeden `npm audit fix --force` kullanmayın. Güncel üretim bağımlılıklarında teslim testinde bilinen açık bulunmadı; geliştirme CLI zincirindeki bulgular test raporunda belirtilir. Bakım değişikliğinden sonra birim, Emulator ve tarayıcı testlerini çalıştırıp yeniden yayınlayın.
 

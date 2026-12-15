@@ -15,19 +15,20 @@ import { Store } from '../src/store';
 
 const backup = () => ({
   format: 'cydd-pendik',
-  version: 1,
+  version: 2,
   exportedAt: now(),
   term: structuredClone(demoTerm),
   data: demoData(),
 });
 describe('Liste yükleme', () => {
-  it('CSV sütun eşleştirme, gereksiz kişisel veriyi dışarıda bırakma ve UTF-8', async () => {
+  it('CSV sütun eşleştirme: yalnız numara saklanır, ad soyad ve telefon atılır', async () => {
     const table = await readTable(
       new File(['Ad Soyad;Telefon;Numara\nÖrnek Çağrı;555;0001\nÖrnek İpek;556;0002'], 'liste.csv'),
     );
-    const result = await previewImport(table, 2, 0, []);
+    const result = await previewImport(table, 2, []);
     expect(result.valid.map((s) => s.code)).toEqual(['0001', '0002']);
-    expect(Object.keys(result.valid[0]).sort()).toEqual(['code', 'id', 'name']);
+    expect(Object.keys(result.valid[0]).sort()).toEqual(['code', 'id']);
+    expect(JSON.stringify(result.valid)).not.toContain('Çağrı');
     expect(result.errors).toHaveLength(0);
   });
   it('gerçek XLSX dosyasının ilk sayfasını okur ve 205 kaydı parçalar', async () => {
@@ -44,7 +45,7 @@ describe('Liste yükleme', () => {
       [XLSX.write(workbook, { type: 'array', bookType: 'xlsx' })],
       'liste.xlsx',
     );
-    const result = await previewImport(await readTable(file), 0, 1, []);
+    const result = await previewImport(await readTable(file), 0, []);
     expect(result.valid).toHaveLength(205);
     expect(new Set(result.valid.map((s) => s.id)).size).toBe(205);
   });
@@ -59,13 +60,12 @@ describe('Liste yükleme', () => {
         ],
       },
       0,
-      1,
       demoData().scholars,
     );
     expect(result.valid).toHaveLength(1);
     expect(result.duplicates).toBe(2);
   });
-  it('zorunlu alanları ve aynı sütun seçimini reddeder', async () => {
+  it('boş numarayı ve seçilmemiş sütunu reddeder', async () => {
     const table = {
       headers: ['No', 'Ad'],
       rows: [
@@ -73,8 +73,10 @@ describe('Liste yükleme', () => {
         ['1', ''],
       ],
     };
-    expect((await previewImport(table, 0, 1, [])).errors).toHaveLength(2);
-    await expect(previewImport(table, 0, 0, [])).rejects.toThrow('farklı sütunlar');
+    const result = await previewImport(table, 0, []);
+    expect(result.errors).toHaveLength(1);
+    expect(result.valid).toHaveLength(1);
+    await expect(previewImport(table, -1, [])).rejects.toThrow('sütununu seçin');
   });
   it('desteklenmeyen dosyayı ve boş listeyi reddeder', async () => {
     await expect(readTable(new File(['x'], 'liste.txt'))).rejects.toThrow('Yalnızca');
@@ -126,6 +128,37 @@ describe('İş akışı ve yedek doğrulama', () => {
   });
   it('sürümlü örnek yedeği kabul eder', () =>
     expect(validateBackup(backup()).data.events).toHaveLength(2));
+  it('sürüm 1 yedekteki ad soyadı atar, yalnız numarayı bırakır', () => {
+    const old = backup() as { version: number; data: { scholars: object[] } };
+    old.version = 1;
+    old.data.scholars = old.data.scholars.map((s) => ({ ...s, name: 'Gizli Ad' }));
+    const b = validateBackup(old);
+    expect(b.version).toBe(2);
+    expect(JSON.stringify(b)).not.toContain('Gizli Ad');
+    const withName = backup() as { data: { scholars: object[] } };
+    withName.data.scholars[0] = { ...withName.data.scholars[0], name: 'Gizli Ad' };
+    expect(() => validateBackup(withName)).toThrow();
+  });
+  it('kapanıştan sonra listeye eklenen kişi yedeği bozmaz', () => {
+    const b = backup();
+    b.data.attendance = b.data.scholars.map((s) => ({
+      id: `tanisma_${s.id}`,
+      eventId: 'tanisma',
+      scholarId: s.id,
+      value: 'Katıldı' as const,
+      author: 'demo-admin',
+      updatedAt: now(),
+    }));
+    Object.assign(b.data.events[0], {
+      status: 'closed',
+      performedWork: 'Yapıldı',
+      markedCount: 3,
+      presentCount: 3,
+    });
+    b.data.scholars.push({ id: 's4', code: 'ORNEK-004' });
+    b.term.scholarCount = 4;
+    expect(validateBackup(b).data.scholars).toHaveLength(4);
+  });
   it('bozuk sürüm, fazladan alan ve mükerrer kimliği reddeder', () => {
     expect(() => validateBackup({ ...backup(), version: 99 })).toThrow();
     expect(() => validateBackup({ ...backup(), secret: 'x' })).toThrow();
@@ -161,7 +194,7 @@ describe('İş akışı ve yedek doğrulama', () => {
       (await store.terms((await store.account('demo-admin'))!)).find((t) => t.id === restored)
         ?.status,
     ).toBe('archived');
-    await expect(store.restore({ ...backup(), version: 2 }, () => {})).rejects.toThrow();
+    await expect(store.restore({ ...backup(), version: 3 }, () => {})).rejects.toThrow();
     vi.unstubAllGlobals();
   });
 });

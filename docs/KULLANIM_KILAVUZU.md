@@ -12,14 +12,16 @@ Gerçek uygulamada yönetici size hesabınızın e-posta adresini bildirir; şif
 
 1. Üstte **Yeni dönem** seçin; adını, başlangıç ve bitiş tarihlerini yazın.
 2. Firebase panelinde her kurul üyesine ayrı e-posta hesabı oluşturun.
-3. **Yönetim → Hesap yetkisi tanımla** bölümüne Firebase UID'sini ve ad soyadını girin; erişimi açın. Yalnız belirlenen ana/yedek yöneticilere uygulama yöneticiliği verin.
+3. **Yönetim → Hesap yetkisi tanımla** bölümüne Firebase UID'sini ve ad soyadını girin; erişimi açın. Uygulama yöneticiliğini kolaylaştırıcıya (ve gerekirse bir yedek yöneticiye) verin.
 4. **Bu dönemin kurul üyeleri** bölümünde hesabı ve dönem görevini seçip kaydedin. Uygulama yöneticiliği tek başına sayman, yazman veya kolaylaştırıcı yetkisi sağlamaz; yöneticinin kurul görevi varsa onu ayrıca tanımlayın.
 5. **Bursiyerler → Liste yükle** bölümünden mevcut `.csv` veya `.xlsx` dosyasını seçin. XLSX'in ilk çalışma sayfası okunur. En fazla 5 MB ve 10.000 satır yüklenebilir; büyük listeleri dosyalara ayırın.
-6. **Bursiyer numarası sütunu** ve **Ad soyad sütunu** alanlarını eşleştirin. Numara kurumun verdiği benzersiz bursiyer kodu olmalı; T.C. kimlik numarası kullanmayın. Kaynak dosyada baştaki sıfırların kaybolmaması için numaraları metin biçiminde tutun.
-7. **Önizlemeyi hazırla** ile ilk 10 yeni kaydı, toplam yeni kişi sayısını, mükerrerleri ve hataları kontrol edin. Telefon, adres vb. diğer sütunlar saklanmaz; ham dosya yüklenmez.
-8. Hatalı satır varsa dosyayı düzeltip tekrar seçin. Hata yoksa **… kişiyi yükle** düğmesine basın. Numara karşılaştırması büyük/küçük harf farkını yok sayar. Aynı numaralı mevcut kayıt korunur; farklı ad taşısa bile üzerine yazılmaz.
+6. **Bursiyer numarası sütununu** eşleştirin. Uygulamada **yalnız bu numara** saklanır; ad soyad hiçbir zaman uygulamaya girmez. Numara ile kişi arasındaki eşleşme yalnız dernek yöneticilerinin bilgisayarındaki Excel dosyasında tutulur. Bu Excel dosyasında her bursiyere benzersiz bir numara verin; T.C. kimlik numarası veya kişiyi doğrudan tanıtan bir değer kullanmayın. En güvenlisi, uygulamaya yalnız numara sütununu içeren bir dosya yüklemektir. Kaynak dosyada baştaki sıfırların kaybolmaması için numaraları metin biçiminde tutun.
+7. **Önizlemeyi hazırla** ile ilk 10 yeni kaydı, toplam yeni kişi sayısını, mükerrerleri ve hataları kontrol edin. Ad soyad, telefon, adres vb. diğer sütunlar saklanmaz; ham dosya yüklenmez.
+8. Hatalı satır varsa dosyayı düzeltip tekrar seçin. Hata yoksa **… kişiyi yükle** düğmesine basın. Numara karşılaştırması büyük/küçük harf farkını yok sayar. Aynı numaralı mevcut kayıt korunur.
 
-İlk yoklama kaydı dönem listesini sabitler. Bu nedenle **ilk katılımı işaretlemeden önce bütün bursiyer listesini yükleyin**. Kesilen yükleme, yoklama başlamadıysa aynı dosyayla tekrar denenebilir; mevcut numaralar atlanır. Yanlış kişi kaydı fark edilirse yoklamaya başlamayın; düzeltilmiş listeyle yeni dönem hazırlayıp yanlış dönemi arşivleyin. Listeyi sonradan sessizce değiştirme ekranı yoktur.
+Listeye dönem içinde **istediğiniz zaman** kişi ekleyebilirsiniz: **Bursiyerler → Tek kişi ekle** ile tek numara girin ya da güncellenmiş dosyayı yeniden yükleyin (mevcut numaralar atlanır). Açık bir etkinliğin kapanabilmesi için o anda listede olan herkesin katılımı işaretlenmiş olmalıdır; kapanmış etkinlikler sonradan eklenen kişiden etkilenmez.
+
+**Silme (KVKK talebi):** Yönetici veya GBSŞYKÜ, **Bursiyerler** tablosunda **Sil** düğmesine basıp onay için bursiyer numarasını yeniden yazar. Kişi ve bütün katılım kayıtları kalıcı olarak silinir, etkinliklerin katılım sayıları buna göre düşer. Bu işlem geri alınamaz. Ardından kişiyi yöneticilerdeki Excel dosyasından da silin.
 
 ## 3. Etkinlik önerme — bütün kurul üyeleri
 
@@ -29,25 +31,25 @@ Takvimde ayı oklarla veya ay seçicisiyle değiştirin. Bir etkinliğe tıklama
 
 ## 4. Yürütücü atama ve planlama
 
-Kolaylaştırıcı etkinliği açıp **Yürütücü atama** bölümünden **bir kişi** seçer ve kaydeder. Yedek üye de seçilebilir. Yürütücü atanmış kişiyi değiştirmek aynı alanı yeniden kaydederek yapılır; etkinlikte iki yürütücü bulunmaz.
+Kolaylaştırıcı veya kolaylaştırıcı yardımcısı etkinliği açıp **Yürütücü atama** bölümünden **bir kişi** seçer ve kaydeder. Yedek üye de seçilebilir. Yürütücü atanmış kişiyi değiştirmek aynı alanı yeniden kaydederek yapılır; etkinlikte iki yürütücü bulunmaz.
 
-Yürütücü veya kolaylaştırıcı **Planı düzenle** ile amacı, tarihi, yeri, yapılacak işleri ve beklenen katılımı tamamlar. **Durum → Planlandı** seçip **Planı kaydet** der. Amaç, yer, iş planı ve yürütücü tamamlanmadan planlanan duruma geçilemez. Bütçeyi sayman ayrı bölümde kaydeder.
+Yürütücü, kolaylaştırıcı veya yardımcısı **Planı düzenle** ile amacı, tarihi, yeri, yapılacak işleri ve beklenen katılımı tamamlar. **Durum → Planlandı** seçip **Planı kaydet** der. Amaç, yer, iş planı ve yürütücü tamamlanmadan planlanan duruma geçilemez. Bütçeyi sayman ayrı bölümde kaydeder.
 
 ## 5. Görev paylaşımı ve çalışma güncellemeleri
 
-Kolaylaştırıcı **Plan ve görevler → Görev paylaşımı** altında sorumlu kişiyi ve yapacağı işi seçip **Görev ata** der. Kişi başına ayrı görev kaydı oluşturulur; örneğin “Davet metnini hazırla”, “İkram malzemelerini temin et”.
+Kolaylaştırıcı veya yardımcısı (yönetmelik m.12) **Plan ve görevler → Görev paylaşımı** altında sorumlu kişiyi ve yapacağı işi seçip **Görev ata** der. Kişi başına ayrı görev kaydı oluşturulur; örneğin “Davet metnini hazırla”, “İkram malzemelerini temin et”.
 
 Üye kendi **Görevlerim** alanında veya etkinlik dosyasında görevini görür. İşi bitirince açıklama alanına **ne yaptığını** yazar ve **Tamamladım** düğmesine basar. Boş açıklama kabul edilmez; başka biri onun yerine tamamlayamaz. Örneğin “Davet metnini yazdım ve kurulun incelemesine sundum.”
 
-Atanan ve tamamlanan işler, sorumlu ve tamamlama açıklaması tüm kurul üyelerinde görünür. **Çalışma güncellemeleri** alanına etkinlikle ilgili gelişmeleri yazıp paylaşabilirsiniz. Yazar ve zaman kaydedilir; geçmiş güncellemeler üzerine yazılmaz.
+Atanan ve tamamlanan işler, sorumlu ve tamamlama açıklaması tüm kurul üyelerinde görünür. **Çalışma güncellemeleri** alanına etkinlikle ilgili gelişmeleri yazıp paylaşabilirsiniz. Yazar ve zaman kaydedilir; geçmiş güncellemeler üzerine yazılmaz. Yanlışlıkla kişisel veri yazılan bir güncellemeyi yönetici veya GBSŞYKÜ, **Sil** düğmesine basıp onay için SİL yazarak kaldırabilir.
 
 ## 6. Katılımı işleme
 
 Planlanan etkinlikte **Katılım** sekmesini açın. Kurul üyeleri listede her kişi için yalnız **Katıldı** veya **Katılmadı** düğmesine basabilir. Gri “Henüz işaretlenmedi” ifadesi bir üçüncü katılım değeri değildir; o kişi için henüz kayıt yoktur.
 
-İlk işaretlemede dönem listesinin sabitleneceği hatırlatılır. Listenin tamlığını doğruladıktan sonra ilerleyin. Yanlış seçim etkinlik kapanmadan diğer düğmeye basılarak düzeltilebilir; kişi tekrar sayılmaz. Arama kutusu ad veya numarayla filtreler.
+Yanlış seçim etkinlik kapanmadan diğer düğmeye basılarak düzeltilebilir; kişi tekrar sayılmaz. Arama kutusu bursiyer numarasıyla filtreler.
 
-**Bursiyerler → Katılım geçmişi** ile bir bursiyerin dönem içinde hangi etkinliklere katıldığını ve katılmadığını görün. Şube sorumlusuna bursiyer adları veya bireysel yoklama listesi açılmaz.
+**Bursiyerler → Katılım geçmişi** ile bir bursiyerin dönem içinde hangi etkinliklere katıldığını ve katılmadığını görün. GBSŞYKÜ (şube sorumlusu) da bu ekranları ve bütün dönem kayıtlarını görür; etkinlik kayıtlarını değiştirmez.
 
 ## 7. Bütçe — sayman
 
@@ -57,7 +59,7 @@ Etkinlikte **Bütçe** sekmesine geçin. **Planlanan bütçe**, **Gerçekleşen 
 
 Etkinlik bittikten sonra görev sahipleri açıklamalarını, sayman gerçekleşen bütçeyi tamamlar. Yürütücü **Planı düzenle → Gerçekleşen işler** alanına yapılanları kaydeder. Bütün bursiyerler için yoklama girilmiş olmalıdır.
 
-Yürütücü veya kolaylaştırıcı **Etkinliği kapat** düğmesine basar ve kapanışı onaylar. Eksik yoklamada düğme açılmaz; sunucuya doğrudan kapanış isteği gönderilse de reddedilir. Kapanan etkinliğin planı, görevleri, katılımı ve bütçesi değişmez. Açık kalan görevler özetlerde açık görünmeye devam eder; bu yüzden görev kayıtlarını kapanıştan önce kontrol edin. Yazman raporu dönem arşivlenene kadar düzenleyebilir.
+Yürütücü, kolaylaştırıcı veya yardımcısı **Etkinliği kapat** düğmesine basar ve kapanışı onaylar. Eksik yoklamada düğme açılmaz; sunucuya doğrudan kapanış isteği gönderilse de reddedilir. Kapanan etkinliğin planı, görevleri, katılımı ve bütçesi değişmez. Açık kalan görevler özetlerde açık görünmeye devam eder; bu yüzden görev kayıtlarını kapanıştan önce kontrol edin. Yazman raporu dönem arşivlenene kadar düzenleyebilir.
 
 ## 9. Rapor hazırlama — yazman
 
