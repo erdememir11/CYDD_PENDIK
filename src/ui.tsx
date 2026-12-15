@@ -1,4 +1,6 @@
 import {
+  createContext,
+  useContext,
   useEffect,
   useRef,
   useId,
@@ -8,7 +10,7 @@ import {
   type ReactNode,
   type FormEvent,
 } from 'react';
-import { X, Inbox } from 'lucide-react';
+import { X, Inbox, type LucideIcon } from 'lucide-react';
 import type { Account, PeriodData, Role, Term } from './domain';
 import type { Store } from './store';
 export type Workspace = {
@@ -20,6 +22,14 @@ export type Workspace = {
   busy: boolean;
   run: (work: () => Promise<unknown>, success?: string) => Promise<boolean>;
 };
+/** Son kaydetme denemesinde hatalı bulunan alanlar (alan adı → mesaj). */
+export const FieldErrors = createContext<Record<string, string>>({});
+type FieldChild = ReactElement<{
+  name?: string;
+  'aria-labelledby'?: string;
+  'aria-invalid'?: boolean;
+  'aria-describedby'?: string;
+}>;
 export function Field({
   label,
   children,
@@ -30,15 +40,43 @@ export function Field({
   wide?: boolean;
 }) {
   const id = useId();
+  const errors = useContext(FieldErrors);
+  const child = isValidElement(children) ? (children as FieldChild) : null;
+  const message = child?.props.name ? errors[child.props.name] : undefined;
   return (
-    <label className={`field ${wide ? 'wide' : ''}`}>
+    <label className={`field ${wide ? 'wide' : ''} ${message ? 'invalid' : ''}`}>
       <span id={id}>{label}</span>
-      {isValidElement(children)
-        ? cloneElement(children as ReactElement<{ 'aria-labelledby'?: string }>, {
+      {child
+        ? cloneElement(child, {
             'aria-labelledby': id,
+            ...(message ? { 'aria-invalid': true, 'aria-describedby': `${id}-error` } : {}),
           })
         : children}
+      {message && (
+        <small className="field-error" id={`${id}-error`}>
+          {message}
+        </small>
+      )}
     </label>
+  );
+}
+/** Sayfa ve kartların yüklenirken gösterdiği iskelet görünüm. */
+export function Skeleton({ label = 'Yükleniyor…' }: { label?: string }) {
+  return (
+    <div className="skeleton-page" role="status" aria-live="polite">
+      <span className="visually-hidden">{label}</span>
+      <div className="skeleton-line wide" />
+      <div className="skeleton-line" />
+      <div className="skeleton-grid">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="skeleton-card" />
+        ))}
+      </div>
+      <div className="skeleton-columns">
+        <div className="skeleton-card tall" />
+        <div className="skeleton-card tall" />
+      </div>
+    </div>
   );
 }
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
@@ -97,18 +135,30 @@ export function formValues(e: FormEvent<HTMLFormElement>) {
 }
 export const value = (data: FormData, key: string) => String(data.get(key) ?? '').trim();
 export const numeric = (data: FormData, key: string) => Number(data.get(key) ?? 0);
+export type StatTone = 'blue' | 'sky' | 'amber' | 'green';
 export function Stat({
   label,
   value: statValue,
   note,
+  icon: Icon,
+  tone = 'blue',
 }: {
   label: string;
   value: string | number;
   note?: string;
+  icon?: LucideIcon;
+  tone?: StatTone;
 }) {
   return (
-    <div className="stat">
-      <span>{label}</span>
+    <div className={`stat ${tone}`}>
+      <div className="stat-head">
+        <span>{label}</span>
+        {Icon && (
+          <i className="stat-icon" aria-hidden="true">
+            <Icon size={18} />
+          </i>
+        )}
+      </div>
       <strong>{statValue}</strong>
       {note && <small>{note}</small>}
     </div>

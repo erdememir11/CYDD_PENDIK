@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+// Doğrulama hataları alanların altında Türkçe gösterilir.
+z.config(z.locales.tr());
+
 export const roles = {
   facilitator: 'Kolaylaştırıcı',
   assistant: 'Yardımcı',
@@ -38,7 +41,10 @@ export const termSchema = z
     createdAt: z.string().datetime(),
   })
   .strict()
-  .refine((v) => v.start <= v.end, 'Dönem tarihleri hatalı.');
+  .refine((v) => v.start <= v.end, {
+    message: 'Bitiş tarihi başlangıç tarihinden önce olamaz.',
+    path: ['end'],
+  });
 export const memberSchema = z
   .object({
     id,
@@ -432,4 +438,17 @@ export function validateBackup(input: unknown): Backup {
       throw new Error('Eksik kayıtlı kapanmış etkinlik.');
   }
   return b;
+}
+
+/** Doğrulama hatasını alan adı → mesaj eşlemesine çevirir (alan altı hata gösterimi için). */
+export function fieldErrorsOf(error: unknown): Record<string, string> {
+  const issues = (error as { name?: string; issues?: { path: PropertyKey[]; message: string }[] })
+    ?.issues;
+  if ((error as { name?: string })?.name !== 'ZodError' || !Array.isArray(issues)) return {};
+  const out: Record<string, string> = {};
+  for (const issue of issues) {
+    const key = issue.path[0];
+    if (typeof key === 'string' && !out[key]) out[key] = issue.message;
+  }
+  return out;
 }
